@@ -42,5 +42,5 @@ PhaseCue is a privacy-first, 100% offline cross-platform examination management 
 ## Author, Brand & License
 - **Creator & Lead Developer**: **Rajendra Joshi** ([@rajendrajoshiac](https://github.com/rajendrajoshiac))
 - **Brand / Publisher**: **InvisusNova** ([@InvisusNova](https://github.com/InvisusNova))
-- **Contact**: `invisusnova@gmail.com`
+- **Contact**: `InvisusNova@proton.me`
 - **License**: Copyright © 2026 Rajendra Joshi / InvisusNova. **All Rights Reserved** — see [LICENSE](LICENSE).
