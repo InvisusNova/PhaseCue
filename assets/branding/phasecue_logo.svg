@@ -1,0 +1,69 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
+  <defs>
+    <linearGradient id="pcCardGrad" x1="96" y1="88" x2="416" y2="424" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1A2652"/>
+      <stop offset="55%" stop-color="#101936"/>
+      <stop offset="100%" stop-color="#0B1126"/>
+    </linearGradient>
+    <linearGradient id="pcHeaderGrad" x1="112" y1="104" x2="400" y2="196" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#965CFF"/>
+      <stop offset="55%" stop-color="#6638E8"/>
+      <stop offset="100%" stop-color="#4A24B8"/>
+    </linearGradient>
+    <linearGradient id="pcStrokeGrad" x1="96" y1="96" x2="416" y2="416" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#C6A7FF"/>
+      <stop offset="55%" stop-color="#965CFF"/>
+      <stop offset="100%" stop-color="#6638E8"/>
+    </linearGradient>
+    <linearGradient id="pcCheckGrad" x1="176" y1="236" x2="344" y2="360" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="100%" stop-color="#C6A7FF"/>
+    </linearGradient>
+    <linearGradient id="pcSwooshGrad" x1="76" y1="364" x2="452" y2="148" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#6638E8"/>
+      <stop offset="48%" stop-color="#965CFF"/>
+      <stop offset="82%" stop-color="#F4C45E"/>
+      <stop offset="100%" stop-color="#FFE08C"/>
+    </linearGradient>
+    <linearGradient id="pcGoldGrad" x1="56" y1="270" x2="150" y2="418" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#F4C45E"/>
+      <stop offset="100%" stop-color="#D99B26"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Subtle outer halo -->
+  <circle cx="256" cy="256" r="224" fill="#6638E8" fill-opacity="0.10"/>
+
+  <!-- Golden laurel accent (bottom-left) -->
+  <g fill="url(#pcGoldGrad)" opacity="0.95">
+    <path d="M84 328 C64 316, 56 294, 68 282 C82 290, 92 310, 84 328 Z"/>
+    <path d="M98 358 C76 350, 64 330, 74 316 C90 322, 102 340, 98 358 Z"/>
+    <path d="M118 386 C94 382, 80 366, 88 350 C104 354, 118 368, 118 386 Z"/>
+    <path d="M144 408 C120 408, 104 396, 110 380 C126 382, 140 394, 144 408 Z"/>
+  </g>
+
+  <!-- Calendar body -->
+  <rect x="108" y="108" width="296" height="296" rx="56" fill="url(#pcCardGrad)" stroke="url(#pcStrokeGrad)" stroke-width="14"/>
+
+  <!-- Calendar header band -->
+  <path d="M108 164 C108 133, 133 108, 164 108 H348 C379 108, 404 133, 404 164 V192 H108 Z" fill="url(#pcHeaderGrad)"/>
+
+  <!-- Binder rings -->
+  <rect x="174" y="72" width="32" height="68" rx="16" fill="#FFFFFF" stroke="#101936" stroke-width="8"/>
+  <rect x="306" y="72" width="32" height="68" rx="16" fill="#FFFFFF" stroke="#101936" stroke-width="8"/>
+
+  <!-- Timeline progress nodes on top header -->
+  <circle cx="190" cy="154" r="8" fill="#FFFFFF" fill-opacity="0.9"/>
+  <circle cx="256" cy="154" r="8" fill="#F4C45E"/>
+  <circle cx="322" cy="154" r="8" fill="#FFFFFF" fill-opacity="0.9"/>
+  <path d="M202 154 H244 M268 154 H310" stroke="#C6A7FF" stroke-width="4" stroke-linecap="round"/>
+
+  <!-- Bold geometric checkmark inside calendar -->
+  <path d="M178 294 L232 344 L340 232" stroke="url(#pcCheckGrad)" stroke-width="32" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <!-- Orbital violet-to-gold timeline swoosh -->
+  <path d="M86 358 C144 434, 306 436, 404 328 C446 282, 466 218, 444 156 C434 128, 412 110, 392 104 C422 134, 434 192, 400 256 C348 352, 198 402, 108 346 Z" fill="url(#pcSwooshGrad)"/>
+
+  <!-- Cue spark star on swoosh tip -->
+  <path d="M428 112 L434 126 L448 132 L434 138 L428 152 L422 138 L408 132 L422 126 Z" fill="#F4C45E"/>
+</svg>

@@ -1,0 +1,141 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/widget_bg"
+    android:orientation="vertical"
+    android:padding="12dp">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingBottom="8dp">
+
+        <ImageView
+            android:layout_width="18dp"
+            android:layout_height="18dp"
+            android:src="@drawable/ic_stat_phasecue"
+            android:tint="#F4C45E" />
+
+        <TextView
+            android:id="@+id/tv_top5_title"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="8dp"
+            android:layout_weight="1"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:text="TOP 5 UPCOMING EXAMS"
+            android:textColor="#FFFFFF"
+            android:textSize="13sp"
+            android:textStyle="bold" />
+    </LinearLayout>
+
+    <TextView
+        android:id="@+id/tv_top5_empty"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center"
+        android:padding="16dp"
+        android:text="Add exams with upcoming dates to populate Top 5."
+        android:textColor="#9BA7C2"
+        android:textSize="12sp"
+        android:visibility="gone" />
+
+    <!-- Row 1 -->
+    <LinearLayout
+        android:id="@+id/row_1"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginBottom="4dp"
+        android:background="@drawable/widget_row_bg"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingHorizontal="8dp"
+        android:paddingVertical="5dp">
+        <TextView android:id="@+id/tv_s1" android:layout_width="22dp" android:layout_height="22dp" android:background="@drawable/widget_serial_badge" android:gravity="center" android:text="01" android:textColor="#FFFFFF" android:textSize="10sp" android:textStyle="bold"/>
+        <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_marginStart="8dp" android:layout_weight="1" android:orientation="vertical">
+            <TextView android:id="@+id/tv_n1" android:layout_width="match_parent" android:layout_height="wrap_content" android:ellipsize="end" android:maxLines="1" android:textColor="#FFFFFF" android:textSize="12sp" android:textStyle="bold"/>
+            <TextView android:id="@+id/tv_d1" android:layout_width="match_parent" android:layout_height="wrap_content" android:textColor="#9BA7C2" android:textSize="10sp"/>
+        </LinearLayout>
+        <TextView android:id="@+id/tv_r1" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textColor="#F4C45E" android:textSize="11sp" android:textStyle="bold"/>
+    </LinearLayout>
+
+    <!-- Row 2 -->
+    <LinearLayout
+        android:id="@+id/row_2"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginBottom="4dp"
+        android:background="@drawable/widget_row_bg"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingHorizontal="8dp"
+        android:paddingVertical="5dp">
+        <TextView android:id="@+id/tv_s2" android:layout_width="22dp" android:layout_height="22dp" android:background="@drawable/widget_serial_badge" android:gravity="center" android:text="02" android:textColor="#FFFFFF" android:textSize="10sp" android:textStyle="bold"/>
+        <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_marginStart="8dp" android:layout_weight="1" android:orientation="vertical">
+            <TextView android:id="@+id/tv_n2" android:layout_width="match_parent" android:layout_height="wrap_content" android:ellipsize="end" android:maxLines="1" android:textColor="#FFFFFF" android:textSize="12sp" android:textStyle="bold"/>
+            <TextView android:id="@+id/tv_d2" android:layout_width="match_parent" android:layout_height="wrap_content" android:textColor="#9BA7C2" android:textSize="10sp"/>
+        </LinearLayout>
+        <TextView android:id="@+id/tv_r2" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textColor="#C6A7FF" android:textSize="11sp" android:textStyle="bold"/>
+    </LinearLayout>
+
+    <!-- Row 3 -->
+    <LinearLayout
+        android:id="@+id/row_3"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginBottom="4dp"
+        android:background="@drawable/widget_row_bg"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingHorizontal="8dp"
+        android:paddingVertical="5dp">
+        <TextView android:id="@+id/tv_s3" android:layout_width="22dp" android:layout_height="22dp" android:background="@drawable/widget_serial_badge" android:gravity="center" android:text="03" android:textColor="#FFFFFF" android:textSize="10sp" android:textStyle="bold"/>
+        <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_marginStart="8dp" android:layout_weight="1" android:orientation="vertical">
+            <TextView android:id="@+id/tv_n3" android:layout_width="match_parent" android:layout_height="wrap_content" android:ellipsize="end" android:maxLines="1" android:textColor="#FFFFFF" android:textSize="12sp" android:textStyle="bold"/>
+            <TextView android:id="@+id/tv_d3" android:layout_width="match_parent" android:layout_height="wrap_content" android:textColor="#9BA7C2" android:textSize="10sp"/>
+        </LinearLayout>
+        <TextView android:id="@+id/tv_r3" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textColor="#C6A7FF" android:textSize="11sp" android:textStyle="bold"/>
+    </LinearLayout>
+
+    <!-- Row 4 -->
+    <LinearLayout
+        android:id="@+id/row_4"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginBottom="4dp"
+        android:background="@drawable/widget_row_bg"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingHorizontal="8dp"
+        android:paddingVertical="5dp">
+        <TextView android:id="@+id/tv_s4" android:layout_width="22dp" android:layout_height="22dp" android:background="@drawable/widget_serial_badge" android:gravity="center" android:text="04" android:textColor="#FFFFFF" android:textSize="10sp" android:textStyle="bold"/>
+        <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_marginStart="8dp" android:layout_weight="1" android:orientation="vertical">
+            <TextView android:id="@+id/tv_n4" android:layout_width="match_parent" android:layout_height="wrap_content" android:ellipsize="end" android:maxLines="1" android:textColor="#FFFFFF" android:textSize="12sp" android:textStyle="bold"/>
+            <TextView android:id="@+id/tv_d4" android:layout_width="match_parent" android:layout_height="wrap_content" android:textColor="#9BA7C2" android:textSize="10sp"/>
+        </LinearLayout>
+        <TextView android:id="@+id/tv_r4" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textColor="#C6A7FF" android:textSize="11sp" android:textStyle="bold"/>
+    </LinearLayout>
+
+    <!-- Row 5 -->
+    <LinearLayout
+        android:id="@+id/row_5"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="@drawable/widget_row_bg"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingHorizontal="8dp"
+        android:paddingVertical="5dp">
+        <TextView android:id="@+id/tv_s5" android:layout_width="22dp" android:layout_height="22dp" android:background="@drawable/widget_serial_badge" android:gravity="center" android:text="05" android:textColor="#FFFFFF" android:textSize="10sp" android:textStyle="bold"/>
+        <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_marginStart="8dp" android:layout_weight="1" android:orientation="vertical">
+            <TextView android:id="@+id/tv_n5" android:layout_width="match_parent" android:layout_height="wrap_content" android:ellipsize="end" android:maxLines="1" android:textColor="#FFFFFF" android:textSize="12sp" android:textStyle="bold"/>
+            <TextView android:id="@+id/tv_d5" android:layout_width="match_parent" android:layout_height="wrap_content" android:textColor="#9BA7C2" android:textSize="10sp"/>
+        </LinearLayout>
+        <TextView android:id="@+id/tv_r5" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textColor="#C6A7FF" android:textSize="11sp" android:textStyle="bold"/>
+    </LinearLayout>
+</LinearLayout>

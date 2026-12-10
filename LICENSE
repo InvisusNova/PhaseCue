@@ -1,0 +1,37 @@
+PhaseCue — Source-Available Proprietary License (All Rights Reserved)
+Copyright (c) 2026 Rajendra Joshi (GitHub: @rajendrajoshiac) / InvisusNova (GitHub: @InvisusNova).
+All rights reserved.
+
+Contact: invisusnova@gmail.com
+
+1. Grant of Limited Viewing Rights
+Permission is hereby granted solely to view, read, and personally inspect or
+analyze the source code of PhaseCue as made publicly visible in its official
+repository for personal learning, technical evaluation, or portfolio review.
+
+2. Restrictions (No Modification, Rebranding, Redistribution, or Publishing)
+Unless you have obtained prior explicit written permission signed by the
+Copyright Holder (Rajendra Joshi / InvisusNova), you are strictly prohibited from:
+  (a) Modifying, adapting, translating, refactoring, or creating derivative
+      works from this source code, UI, database schema, or assets;
+  (b) Rebranding, white-labeling, or replacing the PhaseCue or InvisusNova
+      name, logos, icons, package identifiers, or branding with your own or
+      any third party's branding;
+  (c) Redistributing, copying, mirroring, selling, sublicensing, or commercially
+      exploiting the source code, compiled binaries, or any portion thereof;
+  (d) Building, packaging, or publishing this application or any modified/
+      rebranded version of it on Google Play Store, Apple App Store, Microsoft
+      Store, GitHub, F-Droid, or any other distribution platform or website.
+
+3. Trademarks & Brand Assets
+"PhaseCue", "InvisusNova", and all associated visual assets, icons, logos,
+and branding files (including contents of assets/branding/ and
+windows/installer/branding/) are the exclusive property of the Copyright Holder.
+No trademark or brand usage rights are granted under this license.
+
+4. Disclaimer of Warranty
+THIS SOFTWARE AND SOURCE CODE ARE PROVIDED "AS IS", WITHOUT WARRANTY OF ANY
+KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE, AND NON-INFRINGEMENT.
+IN NO EVENT SHALL THE COPYRIGHT HOLDER BE LIABLE FOR ANY CLAIM, DAMAGES, OR
+OTHER LIABILITY ARISING FROM THE USE OF OR INABILITY TO USE THIS SOFTWARE.
