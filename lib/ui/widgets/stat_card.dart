@@ -24,6 +24,13 @@ class StatSummaryCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final isDark = context.isDark;
     final small = ResponsiveLayout.isSmallPhone(context);
+    final fgAccent = isDark
+        ? accentColor
+        : Color.lerp(
+            accentColor,
+            AppColors.lightTextPrimary,
+            accentColor.computeLuminance() > 0.35 ? 0.56 : 0.38,
+          )!;
     return Material(
       color: context.pcSurface,
       shape: RoundedRectangleBorder(
@@ -50,13 +57,13 @@ class StatSummaryCard extends StatelessWidget {
                   Container(
                     padding: EdgeInsets.all(small ? 6 : 7),
                     decoration: BoxDecoration(
-                      color: accentColor.withValues(alpha: 0.16),
+                      color: accentColor.withValues(alpha: isDark ? 0.16 : 0.13),
                       borderRadius: BorderRadius.circular(10),
                     ),
                     child: Icon(
                       icon,
                       size: small ? 15 : 17,
-                      color: accentColor,
+                      color: fgAccent,
                     ),
                   ),
                   const SizedBox(width: 6),

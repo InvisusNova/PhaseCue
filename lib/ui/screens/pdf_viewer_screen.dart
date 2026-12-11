@@ -36,6 +36,7 @@ class _PdfViewerScreenState extends State<PdfViewerScreen> {
   PdfController? _simpleController;
   bool _supported = true;
   bool _fileExists = true;
+  bool _loadFailed = false;
   int _currentPage = 1;
   int _totalPages = 0;
   late List<int> _bookmarks;
@@ -51,6 +52,25 @@ class _PdfViewerScreenState extends State<PdfViewerScreen> {
     _initDocument();
   }
 
+  @override
+  void didUpdateWidget(covariant PdfViewerScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.document.id != widget.document.id ||
+        oldWidget.document.filePath != widget.document.filePath) {
+      _pinchController?.dispose();
+      _pinchController = null;
+      _simpleController?.dispose();
+      _simpleController = null;
+      _supported = true;
+      _fileExists = true;
+      _loadFailed = false;
+      _currentPage = 1;
+      _totalPages = 0;
+      _bookmarks = List<int>.from(widget.document.bookmarks);
+      _initDocument();
+    }
+  }
+
   Future<void> _initDocument() async {
     final exists = await File(widget.document.filePath).exists();
     if (!exists) {
@@ -61,8 +81,9 @@ class _PdfViewerScreenState extends State<PdfViewerScreen> {
     if (!widget.document.isPdf) return;
 
     final supported = await hasPdfSupport();
+    if (!mounted) return;
     if (!supported) {
-      if (mounted) setState(() => _supported = false);
+      setState(() => _supported = false);
       return;
     }
 
@@ -76,6 +97,15 @@ class _PdfViewerScreenState extends State<PdfViewerScreen> {
       );
     }
     if (mounted) setState(() {});
+  }
+
+  Future<void> _openExternally(AppLocalizations l10n) async {
+    final ok = await _launcher.openLocalFileExternally(widget.document.filePath);
+    if (!ok && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(l10n.tr('openLinkFailed'))),
+      );
+    }
   }
 
   @override
@@ -152,7 +182,7 @@ class _PdfViewerScreenState extends State<PdfViewerScreen> {
                 isBookmarked
                     ? Icons.bookmark_rounded
                     : Icons.bookmark_border_rounded,
-                color: isBookmarked ? AppColors.gold : null,
+                color: isBookmarked ? context.pcGoldText : null,
               ),
               onPressed: _toggleBookmark,
             ),
@@ -170,7 +200,7 @@ class _PdfViewerScreenState extends State<PdfViewerScreen> {
           IconButton(
             tooltip: l10n.tr('openExternalApp'),
             icon: const Icon(Icons.open_in_new_rounded),
-            onPressed: () => _launcher.openLocalFileExternally(doc.filePath),
+            onPressed: () => _openExternally(l10n),
           ),
         ],
       ),
@@ -188,27 +218,60 @@ class _PdfViewerScreenState extends State<PdfViewerScreen> {
               ? InteractiveViewer(
                   minScale: 0.5,
                   maxScale: 6,
-                  child: Center(child: Image.file(File(doc.filePath))),
+                  child: Center(
+                    child: Image.file(
+                      File(doc.filePath),
+                      errorBuilder: (_, _, _) => Padding(
+                        padding: const EdgeInsets.all(24),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(Icons.broken_image_outlined,
+                                size: 48, color: context.pcDangerText),
+                            const SizedBox(height: 10),
+                            Text(
+                              l10n.tr('openLinkFailed'),
+                              textAlign: TextAlign.center,
+                            ),
+                            const SizedBox(height: 12),
+                            FilledButton.icon(
+                              onPressed: () => _openExternally(l10n),
+                              icon: const Icon(Icons.open_in_new_rounded),
+                              label: Text(l10n.tr('openExternalApp')),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
                 )
-              : (!doc.isPdf || !_supported || !_hasActiveController)
+              : (!doc.isPdf || !_supported || !_hasActiveController || _loadFailed)
                   ? Center(
                       child: Padding(
                         padding: const EdgeInsets.all(24),
                         child: Column(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            const Icon(Icons.picture_as_pdf_rounded,
-                                size: 56, color: AppColors.lavender),
+                            Icon(
+                              _loadFailed
+                                  ? Icons.error_outline_rounded
+                                  : Icons.picture_as_pdf_rounded,
+                              size: 56,
+                              color: _loadFailed
+                                  ? context.pcDangerText
+                                  : context.pcAccentText,
+                            ),
                             const SizedBox(height: 12),
                             Text(
-                              doc.fileName,
+                              _loadFailed
+                                  ? l10n.tr('openLinkFailed')
+                                  : doc.fileName,
                               style: Theme.of(context).textTheme.titleMedium,
                               textAlign: TextAlign.center,
                             ),
                             const SizedBox(height: 14),
                             FilledButton.icon(
-                              onPressed: () => _launcher
-                                  .openLocalFileExternally(doc.filePath),
+                              onPressed: () => _openExternally(l10n),
                               icon: const Icon(Icons.open_in_new_rounded),
                               label: Text(l10n.tr('openExternalApp')),
                             ),
@@ -230,6 +293,11 @@ class _PdfViewerScreenState extends State<PdfViewerScreen> {
                                 setState(() => _totalPages = pdfDoc.pagesCount);
                               }
                             },
+                            onDocumentError: (_) {
+                              if (mounted) {
+                                setState(() => _loadFailed = true);
+                              }
+                            },
                             onPageChanged: (page) {
                               if (mounted) setState(() => _currentPage = page);
                             },
@@ -245,6 +313,11 @@ class _PdfViewerScreenState extends State<PdfViewerScreen> {
                                 setState(() => _totalPages = pdfDoc.pagesCount);
                               }
                             },
+                            onDocumentError: (_) {
+                              if (mounted) {
+                                setState(() => _loadFailed = true);
+                              }
+                            },
                             onPageChanged: (page) {
                               if (mounted) setState(() => _currentPage = page);
                             },
@@ -253,7 +326,9 @@ class _PdfViewerScreenState extends State<PdfViewerScreen> {
                           left: 16,
                           right: 16,
                           bottom: 16,
-                          child: Center(
+                          child: SafeArea(
+                            top: false,
+                            child: Center(
                             child: Container(
                               padding: const EdgeInsets.symmetric(
                                   horizontal: 10, vertical: 6),
@@ -310,6 +385,7 @@ class _PdfViewerScreenState extends State<PdfViewerScreen> {
                                 ],
                               ),
                             ),
+                            ),
                           ),
                         ),
                       ],
@@ -318,29 +394,13 @@ class _PdfViewerScreenState extends State<PdfViewerScreen> {
   }
 
   Future<void> _jumpToPageDialog(AppLocalizations l10n) async {
-    final ctrl = TextEditingController(text: _currentPage.toString());
     final page = await showDialog<int>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(l10n.tr('pageOf')),
-        content: TextField(
-          controller: ctrl,
-          keyboardType: TextInputType.number,
-          autofocus: true,
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: Text(l10n.tr('cancel')),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx, int.tryParse(ctrl.text.trim())),
-            child: Text(l10n.tr('confirm')),
-          ),
-        ],
+      builder: (_) => _JumpToPageDialog(
+        l10n: l10n,
+        initialPage: _currentPage,
       ),
     );
-    ctrl.dispose();
     if (page != null && page >= 1 && (_totalPages == 0 || page <= _totalPages)) {
       await _goToPage(page);
     }
@@ -402,7 +462,7 @@ class _PdfViewerScreenState extends State<PdfViewerScreen> {
             const SizedBox(height: 6),
             Text('${l10n.tr('category')}: ${l10n.documentCategoryLabel(doc.category)}'),
             const SizedBox(height: 6),
-            Text('${l10n.tr('fileSize')}: $kb KB'),
+            Text('${l10n.tr('fileSize')}: $kb ${l10n.tr('unitKb')}'),
             const SizedBox(height: 6),
             Text('${l10n.tr('dateAdded')}: ${DateFormatter.formatDateTime(doc.createdAt, l10n)}'),
             const SizedBox(height: 6),
@@ -419,6 +479,58 @@ class _PdfViewerScreenState extends State<PdfViewerScreen> {
           ),
         ],
       ),
+    );
+  }
+}
+
+class _JumpToPageDialog extends StatefulWidget {
+  const _JumpToPageDialog({
+    required this.l10n,
+    required this.initialPage,
+  });
+
+  final AppLocalizations l10n;
+  final int initialPage;
+
+  @override
+  State<_JumpToPageDialog> createState() => _JumpToPageDialogState();
+}
+
+class _JumpToPageDialogState extends State<_JumpToPageDialog> {
+  late final TextEditingController _ctrl;
+
+  @override
+  void initState() {
+    super.initState();
+    _ctrl = TextEditingController(text: widget.initialPage.toString());
+  }
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: Text(widget.l10n.tr('pageOf')),
+      content: TextField(
+        controller: _ctrl,
+        keyboardType: TextInputType.number,
+        autofocus: true,
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: Text(widget.l10n.tr('cancel')),
+        ),
+        FilledButton(
+          onPressed: () =>
+              Navigator.pop(context, int.tryParse(_ctrl.text.trim())),
+          child: Text(widget.l10n.tr('confirm')),
+        ),
+      ],
     );
   }
 }

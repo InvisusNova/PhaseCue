@@ -16,6 +16,22 @@ abstract final class ExamConstants {
     'Professional / Other',
   ];
 
+  static const Map<String, String> categoryKeys = {
+    'UPSC': 'cat_upsc',
+    'SSC': 'cat_ssc',
+    'Banking': 'cat_banking',
+    'Railway': 'cat_railway',
+    'State PSC': 'cat_statePsc',
+    'Defence': 'cat_defence',
+    'Police Recruitment': 'cat_policeRecruitment',
+    'Teaching': 'cat_teaching',
+    'Central Govt': 'cat_centralGovt',
+    'State Govt': 'cat_stateGovt',
+    'Entrance Exam': 'cat_entranceExam',
+    'University Exam': 'cat_universityExam',
+    'Professional / Other': 'cat_professionalOther',
+  };
+
   static const List<String> defaultExamTypes = [
     'Preliminary (Tier I)',
     'Main (Tier II)',
@@ -29,6 +45,20 @@ abstract final class ExamConstants {
     'Entrance Test',
     'Semester / Annual',
   ];
+
+  static const Map<String, String> examTypeKeys = {
+    'Preliminary (Tier I)': 'type_preliminaryTier1',
+    'Main (Tier II)': 'type_mainTier2',
+    'Single Stage CBT': 'type_singleStageCbt',
+    'Written Examination': 'type_writtenExam',
+    'Combined Competitive': 'type_combinedCompetitive',
+    'Departmental Exam': 'type_departmentalExam',
+    'Interview / Personality Test': 'type_interviewPersonality',
+    'Skill / Typing Test': 'type_skillTypingTest',
+    'Physical (PET / PST)': 'type_physicalPetPst',
+    'Entrance Test': 'type_entranceTest',
+    'Semester / Annual': 'type_semesterAnnual',
+  };
 
   static const List<String> examStatuses = [
     'confirmed',

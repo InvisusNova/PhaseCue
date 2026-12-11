@@ -94,7 +94,7 @@ class ExamCard extends StatelessWidget {
                                     [
                                       if (exam.organization.isNotEmpty)
                                         exam.organization,
-                                      exam.category,
+                                      l10n.examCategoryLabel(exam.category),
                                       if (exam.advtNumber.isNotEmpty)
                                         exam.advtNumber,
                                     ].join(' • '),
@@ -115,7 +115,7 @@ class ExamCard extends StatelessWidget {
                                     ? Icons.star_rounded
                                     : Icons.star_outline_rounded,
                                 color: exam.isFavorite
-                                    ? AppColors.gold
+                                    ? context.pcGoldText
                                     : context.pcTextSecondary,
                               ),
                             ),
@@ -155,8 +155,8 @@ class ExamCard extends StatelessWidget {
                                       value: 'del',
                                       child: Text(
                                         l10n.tr('delete'),
-                                        style: const TextStyle(
-                                            color: AppColors.cancelled),
+                                        style: TextStyle(
+                                            color: context.pcDangerText),
                                       ),
                                     ),
                                 ],

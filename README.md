@@ -18,7 +18,9 @@ PhaseCue is a privacy-first, 100% offline cross-platform examination management 
 - **Official Links & Offline PDF Manager**: Save Google Drive, Docs, Sheets, Forms, Dropbox, OneDrive, and government links, save files locally for offline viewing, and read PDFs in the built-in PDF viewer with bookmarks.
 - **Local Reminders & Calendar**: Monthly/weekly/agenda/upcoming calendar + offline OS notification scheduling.
 - **Notes, Study Planner & User-Entered Analytics**: Daily study tasks, linked notes, section-wise score & cut-off tracking.
-- **Customizable & Native Home-Screen Widgets**: 10 widget types with live preview, Android `AppWidgetProvider`s, iOS `WidgetKit`, and Desktop Widget Board.
+- **Customizable & Native Home-Screen Widgets**: 10 widget types with live preview, Light/Dark adaptive Android `AppWidgetProvider`s & iOS `WidgetKit` extension (midnight day computation + `phasecue://` deep linking), and Desktop Widget Board.
+- **Desktop & Mobile Native Polish**: Windows single-instance URI forwarding (`WM_COPYDATA`) + DWM theme chrome + Inno Setup `phasecue://` installer; macOS `NSAppearance` sync & `UNUserNotificationCenterDelegate`; Linux GTK single-instance URI forwarding + `.desktop` registration; Android R8/ProGuard rules, adaptive icons, and permanent `phasecue-release.jks` signing for seamless updates.
+- **Auto-Release CI/CD & Signed Distribution**: Automated GitHub Actions pipelines (`.github/workflows/ci.yml` & `release.yml`) analyze, test, sign Android APK/AAB builds, package Windows Setup Installer + Portable ZIP and Linux bundles, generate `SHA256SUMS.txt`, and publish GitHub Releases on every `v*` tag.
 - **Instant English / हिन्दी (Hindi) Switching**: Complete localization with 1-click switching and persistent preference, plus adaptive Dark & Light themes.
 - **Portable Encrypted Backups**: JSON, ZIP (with attachments), CSV export, AES-256-GCM password encryption, import preview, and duplicate detection.
 

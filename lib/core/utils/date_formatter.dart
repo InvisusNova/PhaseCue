@@ -12,8 +12,9 @@ abstract final class DateFormatter {
   }
 
   static String formatMonthYear(DateTime date, AppLocalizations l10n) {
-    final mon = l10n.monthNames[date.month - 1];
-    return '$mon ${date.year}';
+    final local = date.isUtc ? date.toLocal() : date;
+    final mon = l10n.monthNames[local.month - 1];
+    return '$mon ${local.year}';
   }
 
   static String formatDateTime(DateTime date, AppLocalizations l10n) {
@@ -31,24 +32,40 @@ abstract final class DateFormatter {
   }) {
     if (target == null) return l10n.tr('dateNotSet');
     final c = CountdownBreakdown.compute(target, now: now);
-    if (c.isToday) return l10n.tr('today');
     if (c.isPast) return l10n.tr('past');
+    if (c.isToday &&
+        (c.hasElapsed ||
+            (format != 'daysHours' &&
+                format != 'daysHoursMinutes' &&
+                format != 'daysHoursMinutesSeconds'))) {
+      return l10n.tr('today');
+    }
+
+    final dUnit = l10n.tr('shortDay');
+    final hUnit = l10n.tr('shortHour');
+    final mUnit = l10n.tr('shortMinute');
 
     switch (format) {
       case 'daysHours':
-        return '${c.days}d ${c.hours}h';
+        return '${c.days}$dUnit ${c.hours}$hUnit';
       case 'daysHoursMinutes':
-        return '${c.days}d ${c.hours}h ${c.minutes}m';
+        return '${c.days}$dUnit ${c.hours}$hUnit ${c.minutes}$mUnit';
       case 'daysHoursMinutesSeconds':
         final h = c.hours.toString().padLeft(2, '0');
         final m = c.minutes.toString().padLeft(2, '0');
         final s = c.seconds.toString().padLeft(2, '0');
-        return '${c.days}d $h:$m:$s';
+        return '${c.days}$dUnit $h:$m:$s';
       case 'monthsDays':
         if (c.months > 0) {
-          return '${c.months} ${l10n.tr('months')} ${c.daysAfterMonths} ${l10n.tr('days')}';
+          final monthWord = c.months == 1 ? l10n.tr('month') : l10n.tr('months');
+          if (c.daysAfterMonths == 0) {
+            return '${c.months} $monthWord';
+          }
+          final dayWord = c.daysAfterMonths == 1 ? l10n.tr('day') : l10n.tr('days');
+          return '${c.months} $monthWord ${c.daysAfterMonths} $dayWord';
         }
         return formatDaysRemaining(c.calendarDaysRemaining, l10n);
+      case 'nextStage':
       case 'days':
       default:
         return formatDaysRemaining(c.calendarDaysRemaining, l10n);

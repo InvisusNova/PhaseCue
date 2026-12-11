@@ -86,10 +86,10 @@ abstract final class ResponsiveLayout {
     return 1.06;
   }
 
-  /// Dialog width constrained safely for both small phones and large desktops.
+  /// Dialog width constrained safely for both small phones (320dp) and desktops.
   static double dialogWidth(BuildContext context, {double max = 480}) {
     final w = MediaQuery.sizeOf(context).width;
-    return math.min(w * 0.92, max);
+    return math.max(180.0, math.min(w - 132.0, max));
   }
 
   static int gridColumnsForWidth(
@@ -184,12 +184,14 @@ class AdaptiveIntrinsicGrid extends StatelessWidget {
     required this.columnsForWidth,
     this.spacing = 12,
     this.runSpacing = 12,
+    this.matchRowHeight = true,
   });
 
   final List<Widget> children;
   final int Function(double width) columnsForWidth;
   final double spacing;
   final double runSpacing;
+  final bool matchRowHeight;
 
   @override
   Widget build(BuildContext context) {
@@ -212,21 +214,20 @@ class AdaptiveIntrinsicGrid extends StatelessWidget {
         final rows = <Widget>[];
         for (var i = 0; i < children.length; i += cols) {
           final slice = children.sublist(i, math.min(i + cols, children.length));
-          rows.add(
-            IntrinsicHeight(
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  for (var j = 0; j < cols; j++) ...[
-                    Expanded(
-                      child: j < slice.length ? slice[j] : const SizedBox.shrink(),
-                    ),
-                    if (j < cols - 1) SizedBox(width: spacing),
-                  ],
-                ],
-              ),
-            ),
+          final row = Row(
+            crossAxisAlignment: matchRowHeight
+                ? CrossAxisAlignment.stretch
+                : CrossAxisAlignment.start,
+            children: [
+              for (var j = 0; j < cols; j++) ...[
+                Expanded(
+                  child: j < slice.length ? slice[j] : const SizedBox.shrink(),
+                ),
+                if (j < cols - 1) SizedBox(width: spacing),
+              ],
+            ],
           );
+          rows.add(matchRowHeight ? IntrinsicHeight(child: row) : row);
           if (i + cols < children.length) {
             rows.add(SizedBox(height: runSpacing));
           }

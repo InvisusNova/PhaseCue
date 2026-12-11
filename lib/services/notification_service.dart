@@ -22,6 +22,13 @@ class NotificationService {
   bool _initialized = false;
   void Function(String? payload)? _onSelectNotification;
 
+  /// True when the host OS supports scheduled background reminders.
+  bool get supportsScheduledNotifications =>
+      testMode || (!kIsWeb && !Platform.isLinux);
+
+  /// True on Linux where the plugin supports instant alerts but not scheduled timers.
+  bool get isLinuxLimited => !kIsWeb && Platform.isLinux;
+
   Future<void> initialize({
     void Function(String? payload)? onSelectNotification,
   }) async {
@@ -75,10 +82,10 @@ class NotificationService {
           _onSelectNotification?.call(resp.payload);
         },
       );
+      _initialized = true;
     } catch (_) {
       // Ignore platform initialization issues on unsupported desktop shells.
     }
-    _initialized = true;
   }
 
   /// Returns payload if the app was cold-launched by tapping a local notification.
@@ -185,23 +192,24 @@ class NotificationService {
   }
 
   /// Schedules or cancels a localized reminder notification based on OS capabilities.
-  Future<void> syncReminder({
+  /// Returns `true` if a future reminder was scheduled with the OS scheduler.
+  Future<bool> syncReminder({
     required ReminderItem reminder,
     Exam? exam,
     required AppLocalizations l10n,
   }) async {
-    if (testMode || kIsWeb) return;
+    if (testMode || kIsWeb) return reminder.isEnabled && !reminder.scheduledAt.isBefore(DateTime.now());
     await initialize();
 
     try {
       await _plugin.cancel(id: reminder.notificationId);
     } catch (_) {}
 
-    if (!reminder.isEnabled) return;
-    if (reminder.scheduledAt.isBefore(DateTime.now())) return;
+    if (!reminder.isEnabled) return false;
+    if (reminder.scheduledAt.isBefore(DateTime.now())) return false;
 
     // Linux does not expose a native scheduled notification daemon in the plugin.
-    if (Platform.isLinux) return;
+    if (Platform.isLinux) return false;
 
     final title = exam != null ? '${exam.name} • ${reminder.title}' : reminder.title;
     final catLabel = l10n.reminderCategoryLabel(reminder.category);
@@ -234,6 +242,7 @@ class NotificationService {
         androidScheduleMode: scheduleMode,
         payload: reminder.examId,
       );
+      return true;
     } catch (_) {
       if (scheduleMode == AndroidScheduleMode.exactAllowWhileIdle) {
         try {
@@ -246,13 +255,16 @@ class NotificationService {
             androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
             payload: reminder.examId,
           );
+          return true;
         } catch (_) {}
       }
+      return false;
     }
   }
 
   Future<void> cancelReminder(int notificationId) async {
     if (testMode || kIsWeb) return;
+    await initialize();
     try {
       await _plugin.cancel(id: notificationId);
     } catch (_) {}

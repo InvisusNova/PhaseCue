@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
-import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/date_formatter.dart';
 import '../../core/utils/responsive_layout.dart';
@@ -12,9 +11,11 @@ class GlobalSearchSheet extends StatefulWidget {
   const GlobalSearchSheet({
     super.key,
     required this.onOpenExam,
+    this.onOpenNotes,
   });
 
   final void Function(String examId) onOpenExam;
+  final VoidCallback? onOpenNotes;
 
   @override
   State<GlobalSearchSheet> createState() => _GlobalSearchSheetState();
@@ -44,7 +45,12 @@ class _GlobalSearchSheetState extends State<GlobalSearchSheet> {
       builder: (_, scrollCtrl) {
         final pad = ResponsiveLayout.horizontalPadding(context);
         return Padding(
-          padding: EdgeInsets.fromLTRB(pad, 12, pad, 20),
+          padding: EdgeInsets.fromLTRB(
+          pad,
+          12,
+          pad,
+          MediaQuery.viewInsetsOf(context).bottom + 20,
+        ),
           child: ResponsiveCenterBox(
             maxWidth: 820,
             child: Column(
@@ -106,9 +112,9 @@ class _GlobalSearchSheetState extends State<GlobalSearchSheet> {
                               if (res.exams.isNotEmpty) ...[
                                 _Header(l10n.tr('navMyExams')),
                                 ...res.exams.map((e) => ListTile(
-                                      leading: const Icon(
+                                      leading: Icon(
                                         Icons.school_rounded,
-                                        color: AppColors.electricViolet,
+                                        color: context.pcPrimary,
                                       ),
                                       title: Text(e.name),
                                       subtitle: Text(
@@ -124,76 +130,106 @@ class _GlobalSearchSheetState extends State<GlobalSearchSheet> {
                                 _Header(l10n.tr('tabStages')),
                                 ...res.stages.map((s) {
                                   final exam = store.findExamById(s.examId);
+                                  final dateLabel = DateFormatter.formatDate(
+                                    s.stageDate,
+                                    l10n,
+                                  );
                                   return ListTile(
-                                    leading: const Icon(
+                                    leading: Icon(
                                       Icons.timeline_rounded,
-                                      color: AppColors.gold,
+                                      color: context.pcGoldText,
                                     ),
                                     title: Text(s.title),
                                     subtitle: Text(
-                                      '${exam?.name ?? ""} • ${DateFormatter.formatDate(s.stageDate, l10n)}',
+                                      exam == null
+                                          ? dateLabel
+                                          : '${exam.name} • $dateLabel',
                                     ),
-                                    onTap: () {
-                                      Navigator.pop(context);
-                                      widget.onOpenExam(s.examId);
-                                    },
+                                    onTap: exam == null
+                                        ? null
+                                        : () {
+                                            Navigator.pop(context);
+                                            widget.onOpenExam(s.examId);
+                                          },
                                   );
                                 }),
                               ],
                               if (res.resources.isNotEmpty) ...[
                                 _Header(l10n.tr('officialLinksResources')),
-                                ...res.resources.map((r) => ListTile(
-                                      leading: const Icon(
-                                        Icons.link_rounded,
-                                        color: AppColors.ongoing,
-                                      ),
-                                      title: Text(r.title),
-                                      subtitle: Text(
-                                        r.url,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                      ),
-                                      onTap: () {
-                                        Navigator.pop(context);
-                                        widget.onOpenExam(r.examId);
-                                      },
-                                    )),
+                                ...res.resources.map((r) {
+                                  final exam = store.findExamById(r.examId);
+                                  return ListTile(
+                                    leading: Icon(
+                                      Icons.link_rounded,
+                                      color: context.pcInfoText,
+                                    ),
+                                    title: Text(r.title),
+                                    subtitle: Text(
+                                      r.url,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                    onTap: exam == null
+                                        ? null
+                                        : () {
+                                            Navigator.pop(context);
+                                            widget.onOpenExam(r.examId);
+                                          },
+                                  );
+                                }),
                               ],
                               if (res.documents.isNotEmpty) ...[
                                 _Header(l10n.tr('navDocuments')),
-                                ...res.documents.map((d) => ListTile(
-                                      leading: const Icon(
-                                        Icons.picture_as_pdf_rounded,
-                                        color: AppColors.confirmed,
-                                      ),
-                                      title: Text(d.title),
-                                      subtitle: Text(d.fileName),
-                                      onTap: () {
-                                        Navigator.pop(context);
-                                        widget.onOpenExam(d.examId);
-                                      },
-                                    )),
+                                ...res.documents.map((d) {
+                                  final exam = store.findExamById(d.examId);
+                                  return ListTile(
+                                    leading: Icon(
+                                      Icons.picture_as_pdf_rounded,
+                                      color: context.pcSuccessText,
+                                    ),
+                                    title: Text(d.title),
+                                    subtitle: Text(d.fileName),
+                                    onTap: exam == null
+                                        ? null
+                                        : () {
+                                            Navigator.pop(context);
+                                            widget.onOpenExam(d.examId);
+                                          },
+                                  );
+                                }),
                               ],
                               if (res.notes.isNotEmpty) ...[
                                 _Header(l10n.tr('tabNotes')),
-                                ...res.notes.map((n) => ListTile(
-                                      leading: const Icon(
-                                        Icons.note_alt_rounded,
-                                        color: AppColors.lavender,
-                                      ),
-                                      title: Text(n.title),
-                                      subtitle: Text(
-                                        n.content,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                      ),
-                                      onTap: n.examId == null
-                                          ? null
-                                          : () {
-                                              Navigator.pop(context);
-                                              widget.onOpenExam(n.examId!);
-                                            },
-                                    )),
+                                ...res.notes.map((n) {
+                                  final exam = n.examId == null
+                                      ? null
+                                      : store.findExamById(n.examId!);
+                                  return ListTile(
+                                    leading: Icon(
+                                      Icons.note_alt_rounded,
+                                      color: context.pcAccentText,
+                                    ),
+                                    title: Text(n.title),
+                                    subtitle: Text(
+                                      n.content,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                    onTap: n.examId != null
+                                        ? (exam == null
+                                            ? null
+                                            : () {
+                                                Navigator.pop(context);
+                                                widget.onOpenExam(n.examId!);
+                                              })
+                                        : widget.onOpenNotes == null
+                                            ? null
+                                            : () {
+                                                Navigator.pop(context);
+                                                widget.onOpenNotes!();
+                                              },
+                                  );
+                                }),
                               ],
                             ],
                           ),
@@ -220,7 +256,7 @@ class _Header extends StatelessWidget {
         style: TextStyle(
           fontSize: 11,
           fontWeight: FontWeight.w800,
-          color: AppColors.lavender,
+          color: context.pcAccentText,
           letterSpacing: 0.7,
         ),
       ),

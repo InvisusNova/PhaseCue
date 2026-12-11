@@ -1,7 +1,7 @@
 /// Versioned SQLite schema & migration scripts for PhaseCue.
 /// Every new installation creates an empty database with zero preloaded exams.
 abstract final class DatabaseSchema {
-  static const int currentVersion = 2;
+  static const int currentVersion = 3;
 
   static const List<String> v1Tables = [
     '''
@@ -247,5 +247,18 @@ abstract final class DatabaseSchema {
     'CREATE INDEX IF NOT EXISTS idx_docs_exam ON local_documents (exam_id)',
     'CREATE INDEX IF NOT EXISTS idx_reminders_exam ON reminders (exam_id)',
     'CREATE INDEX IF NOT EXISTS idx_results_exam ON results (exam_id)',
+  ];
+
+  static const List<String> v3MigrationStatements = [
+    'CREATE INDEX IF NOT EXISTS idx_resources_stage ON exam_resources (stage_id)',
+    'CREATE INDEX IF NOT EXISTS idx_docs_stage ON local_documents (stage_id)',
+    'CREATE INDEX IF NOT EXISTS idx_reminders_stage ON reminders (stage_id)',
+    'CREATE INDEX IF NOT EXISTS idx_calendar_exam ON calendar_events (exam_id)',
+    'CREATE INDEX IF NOT EXISTS idx_notes_exam ON notes (exam_id)',
+    'CREATE INDEX IF NOT EXISTS idx_tasks_exam ON study_tasks (exam_id)',
+    'CREATE INDEX IF NOT EXISTS idx_history_exam ON exam_history (exam_id)',
+    'CREATE INDEX IF NOT EXISTS idx_notif_history_exam ON notification_history (exam_id, triggered_at)',
+    'CREATE INDEX IF NOT EXISTS idx_reminders_sched ON reminders (scheduled_at)',
+    'CREATE INDEX IF NOT EXISTS idx_calendar_date ON calendar_events (event_date)',
   ];
 }

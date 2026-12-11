@@ -15,6 +15,7 @@
         android:paddingBottom="8dp">
 
         <ImageView
+            android:id="@+id/iv_top5_icon"
             android:layout_width="18dp"
             android:layout_height="18dp"
             android:src="@drawable/ic_stat_phasecue"

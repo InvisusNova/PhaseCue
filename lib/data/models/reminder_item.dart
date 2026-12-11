@@ -31,6 +31,7 @@ class ReminderItem {
     String? id,
     String? examId,
     String? stageId,
+    bool clearStageId = false,
     String? title,
     String? category,
     DateTime? scheduledAt,
@@ -44,7 +45,7 @@ class ReminderItem {
     return ReminderItem(
       id: id ?? this.id,
       examId: examId ?? this.examId,
-      stageId: stageId ?? this.stageId,
+      stageId: clearStageId ? null : (stageId ?? this.stageId),
       title: title ?? this.title,
       category: category ?? this.category,
       scheduledAt: scheduledAt ?? this.scheduledAt,

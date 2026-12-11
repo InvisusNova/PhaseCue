@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import '../constants/exam_constants.dart';
 import 'strings_en.dart';
 import 'strings_hi.dart';
 
@@ -52,6 +53,16 @@ class AppLocalizations {
   String eventTypeLabel(String type) => tr('event_$type');
 
   String taskTypeLabel(String type) => tr('taskType_$type');
+
+  String examCategoryLabel(String category) {
+    final key = ExamConstants.categoryKeys[category];
+    return key != null ? tr(key) : category;
+  }
+
+  String examTypeLabel(String type) {
+    final key = ExamConstants.examTypeKeys[type];
+    return key != null ? tr(key) : type;
+  }
 
   String countdownFormatLabel(String fmt) {
     switch (fmt) {

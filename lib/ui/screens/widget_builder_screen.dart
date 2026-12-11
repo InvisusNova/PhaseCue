@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../core/constants/exam_constants.dart';
+import '../../core/l10n/app_localizations.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/responsive_layout.dart';
@@ -30,6 +31,7 @@ class _WidgetBuilderScreenState extends State<WidgetBuilderScreen> {
   final _titleCtrl = TextEditingController();
 
   String? _editingId;
+  DateTime? _editingCreatedAt;
   String _widgetType = 'top5Upcoming';
   String _size = 'medium';
   String _themeMode = 'dark';
@@ -64,26 +66,84 @@ class _WidgetBuilderScreenState extends State<WidgetBuilderScreen> {
       showStatus: _showStatus,
       showDates: _showDates,
       showRemainingDays: _showRemainingDays,
-      createdAt: now,
+      createdAt: _editingCreatedAt ?? now,
       updatedAt: now,
     );
+  }
+
+  void _resetForm() {
+    _editingId = null;
+    _editingCreatedAt = null;
+    _titleCtrl.clear();
+    _widgetType = 'top5Upcoming';
+    _size = 'medium';
+    _themeMode = 'dark';
+    _accentHex = AppColors.toHex(AppColors.electricViolet);
+    _countdownFormat = 'days';
+    _layoutStyle = 'card';
+    _showStatus = true;
+    _showDates = true;
+    _showRemainingDays = true;
+    _selectedExamIds = {};
   }
 
   void _loadIntoEditor(WidgetConfig w) {
     setState(() {
       _editingId = w.id;
+      _editingCreatedAt = w.createdAt;
       _titleCtrl.text = w.title;
       _widgetType = w.widgetType;
       _size = w.size;
       _themeMode = w.themeMode;
       _accentHex = w.accentColorHex;
-      _countdownFormat = w.countdownFormat;
+      _countdownFormat = ExamConstants.countdownFormats.contains(w.countdownFormat)
+          ? w.countdownFormat
+          : ExamConstants.countdownFormats.first;
       _layoutStyle = w.layoutStyle;
       _showStatus = w.showStatus;
       _showDates = w.showDates;
       _showRemainingDays = w.showRemainingDays;
       _selectedExamIds = w.examIds.toSet();
     });
+  }
+
+  Future<void> _confirmDeleteWidget(
+    PhaseCueStore store,
+    WidgetConfig w,
+    AppLocalizations l10n,
+  ) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(l10n.tr('deleteConfirmTitle')),
+        content: Text(l10n.tr('deleteConfirmGeneric')),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: Text(l10n.tr('cancel')),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: AppColors.cancelled),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: Text(l10n.tr('delete')),
+          ),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    try {
+      await store.deleteWidgetConfig(w.id);
+      if (!mounted) return;
+      if (_editingId == w.id) {
+        setState(_resetForm);
+      }
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(l10n.tr('errorGeneric'))),
+        );
+      }
+    }
   }
 
   @override
@@ -142,7 +202,7 @@ class _WidgetBuilderScreenState extends State<WidgetBuilderScreen> {
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Icon(Icons.widgets_rounded, color: AppColors.gold),
+                    Icon(Icons.widgets_rounded, color: context.pcGoldText),
                     const SizedBox(width: 10),
                     Expanded(child: textContent),
                   ],
@@ -155,7 +215,7 @@ class _WidgetBuilderScreenState extends State<WidgetBuilderScreen> {
           return Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Icon(Icons.widgets_rounded, color: AppColors.gold),
+              Icon(Icons.widgets_rounded, color: context.pcGoldText),
               const SizedBox(width: 10),
               Expanded(child: textContent),
               const SizedBox(width: 8),
@@ -294,20 +354,27 @@ class _WidgetBuilderScreenState extends State<WidgetBuilderScreen> {
             }).toList(),
           ),
           const SizedBox(height: 14),
-          DropdownButtonFormField<String>(
-            initialValue: _countdownFormat,
-            isExpanded: true,
-            decoration:
-                InputDecoration(labelText: l10n.tr('defaultCountdownFormat')),
-            items: ExamConstants.countdownFormats
-                .map((f) => DropdownMenuItem(
-                      value: f,
-                      child: Text(l10n.countdownFormatLabel(f)),
-                    ))
-                .toList(),
-            onChanged: (v) =>
-                setState(() => _countdownFormat = v ?? _countdownFormat),
-          ),
+          Builder(builder: (_) {
+            final safeFormat = ExamConstants.countdownFormats
+                    .contains(_countdownFormat)
+                ? _countdownFormat
+                : ExamConstants.countdownFormats.first;
+            return DropdownButtonFormField<String>(
+              key: ValueKey('wb_fmt_$safeFormat'),
+              initialValue: safeFormat,
+              isExpanded: true,
+              decoration: InputDecoration(
+                  labelText: l10n.tr('defaultCountdownFormat')),
+              items: ExamConstants.countdownFormats
+                  .map((f) => DropdownMenuItem(
+                        value: f,
+                        child: Text(l10n.countdownFormatLabel(f)),
+                      ))
+                  .toList(),
+              onChanged: (v) =>
+                  setState(() => _countdownFormat = v ?? safeFormat),
+            );
+          }),
           const SizedBox(height: 14),
           Text(l10n.tr('widgetLayoutStyle'),
               style: Theme.of(context).textTheme.titleSmall),
@@ -387,16 +454,20 @@ class _WidgetBuilderScreenState extends State<WidgetBuilderScreen> {
                     final toSave = draft.copyWith(
                       id: _editingId ?? _uuid.v4(),
                     );
-                    await store.saveWidgetConfig(toSave);
-                    setState(() {
-                      _editingId = null;
-                      _titleCtrl.clear();
-                    });
-                    if (context.mounted) {
+                    try {
+                      await store.saveWidgetConfig(toSave);
+                      if (!context.mounted) return;
+                      setState(_resetForm);
                       ScaffoldMessenger.of(context).showSnackBar(
                         SnackBar(
                             content: Text(l10n.tr('nativeWidgetsSynced'))),
                       );
+                    } catch (_) {
+                      if (context.mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(content: Text(l10n.tr('errorGeneric'))),
+                        );
+                      }
                     }
                   },
                 ),
@@ -404,10 +475,7 @@ class _WidgetBuilderScreenState extends State<WidgetBuilderScreen> {
               if (_editingId != null) ...[
                 const SizedBox(width: 10),
                 TextButton(
-                  onPressed: () => setState(() {
-                    _editingId = null;
-                    _titleCtrl.clear();
-                  }),
+                  onPressed: () => setState(_resetForm),
                   child: Text(l10n.tr('cancel')),
                 ),
               ],
@@ -461,9 +529,10 @@ class _WidgetBuilderScreenState extends State<WidgetBuilderScreen> {
                         label: Text(l10n.tr('duplicate')),
                       ),
                       IconButton(
-                        icon: const Icon(Icons.delete_outline_rounded,
-                            color: AppColors.cancelled, size: 18),
-                        onPressed: () => store.deleteWidgetConfig(w.id),
+                        icon: Icon(Icons.delete_outline_rounded,
+                            color: context.pcDangerText, size: 18),
+                        onPressed: () =>
+                            _confirmDeleteWidget(store, w, l10n),
                       ),
                     ],
                   ),

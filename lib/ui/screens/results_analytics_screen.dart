@@ -46,18 +46,20 @@ class _ResultsAnalyticsScreenState extends State<ResultsAnalyticsScreen>
       children: [
         ResponsiveCenterBox(
           maxWidth: 1280,
-          child: TabBar(
-            controller: _tabCtrl,
-            isScrollable: ResponsiveLayout.isSmallPhone(context),
-            tabAlignment: ResponsiveLayout.isSmallPhone(context)
-                ? TabAlignment.start
-                : TabAlignment.fill,
-            indicatorColor: AppColors.electricViolet,
-            tabs: [
-              Tab(text: '${l10n.tr('resultsTab')} (${results.length})'),
-              Tab(text: l10n.tr('analyticsTab')),
-            ],
-          ),
+          child: Builder(builder: (ctx) {
+            final compactTabs = MediaQuery.sizeOf(ctx).width < 520;
+            return TabBar(
+              controller: _tabCtrl,
+              isScrollable: compactTabs,
+              tabAlignment:
+                  compactTabs ? TabAlignment.start : TabAlignment.fill,
+              indicatorColor: context.pcPrimary,
+              tabs: [
+                Tab(text: '${l10n.tr('resultsTab')} (${results.length})'),
+                Tab(text: l10n.tr('analyticsTab')),
+              ],
+            );
+          }),
         ),
         Expanded(
           child: TabBarView(
@@ -91,10 +93,10 @@ class _ResultsAnalyticsScreenState extends State<ResultsAnalyticsScreen>
                   color: AppColors.royalPurple.withValues(alpha: 0.16),
                   shape: BoxShape.circle,
                 ),
-                child: const Icon(
+                child: Icon(
                   Icons.bar_chart_rounded,
                   size: 46,
-                  color: AppColors.lavender,
+                  color: context.pcAccentText,
                 ),
               ),
               const SizedBox(height: 16),
@@ -176,8 +178,8 @@ class _ResultsAnalyticsScreenState extends State<ResultsAnalyticsScreen>
                         ),
                         IconButton(
                           visualDensity: VisualDensity.compact,
-                          icon: const Icon(Icons.delete_outline_rounded,
-                              color: AppColors.cancelled, size: 19),
+                          icon: Icon(Icons.delete_outline_rounded,
+                              color: context.pcDangerText, size: 19),
                           onPressed: () => store.deleteResult(r.id),
                         ),
                       ],
@@ -241,8 +243,8 @@ class _ResultsAnalyticsScreenState extends State<ResultsAnalyticsScreen>
                         minHeight: 6,
                         borderRadius: BorderRadius.circular(6),
                         backgroundColor: context.pcElevated,
-                        valueColor: const AlwaysStoppedAnimation<Color>(
-                          AppColors.electricViolet,
+                        valueColor: AlwaysStoppedAnimation<Color>(
+                          context.pcPrimary,
                         ),
                       ),
                     ],
@@ -426,9 +428,9 @@ class _ResultsAnalyticsScreenState extends State<ResultsAnalyticsScreen>
               const SizedBox(width: 8),
               Text(
                 '$progressPct%',
-                style: const TextStyle(
+                style: TextStyle(
                   fontWeight: FontWeight.w800,
-                  color: AppColors.electricViolet,
+                  color: context.pcPrimary,
                   fontSize: 16,
                 ),
               ),
@@ -440,8 +442,8 @@ class _ResultsAnalyticsScreenState extends State<ResultsAnalyticsScreen>
             minHeight: 10,
             borderRadius: BorderRadius.circular(8),
             backgroundColor: context.pcElevated,
-            valueColor: const AlwaysStoppedAnimation<Color>(
-              AppColors.electricViolet,
+            valueColor: AlwaysStoppedAnimation<Color>(
+              context.pcPrimary,
             ),
           ),
         ],
@@ -469,13 +471,16 @@ class _ResultsAnalyticsScreenState extends State<ResultsAnalyticsScreen>
           else
             ...results.map((r) {
               final ex = store.findExamById(r.examId);
-              final maxVal = r.maxScore ??
-                  ((r.cutoffScore != null && r.cutoffScore! > r.totalScore)
+              final fallbackMax =
+                  (r.cutoffScore != null && r.cutoffScore! > r.totalScore)
                       ? r.cutoffScore!
-                      : (r.totalScore > 0 ? r.totalScore : 100));
-              final scoreRatio = (r.totalScore / maxVal).clamp(0.0, 1.0);
+                      : (r.totalScore > 0 ? r.totalScore : 100.0);
+              final maxVal = (r.maxScore != null && r.maxScore! > 0)
+                  ? r.maxScore!
+                  : (fallbackMax > 0 ? fallbackMax : 100.0);
+              final scoreRatio = _safeRatio(r.totalScore, maxVal);
               final cutoffRatio = r.cutoffScore != null
-                  ? (r.cutoffScore! / maxVal).clamp(0.0, 1.0)
+                  ? _safeRatio(r.cutoffScore!, maxVal)
                   : null;
               return Padding(
                 padding: const EdgeInsets.only(bottom: 14),
@@ -495,8 +500,8 @@ class _ResultsAnalyticsScreenState extends State<ResultsAnalyticsScreen>
                             minHeight: 8,
                             borderRadius: BorderRadius.circular(6),
                             backgroundColor: context.pcElevated,
-                            valueColor: const AlwaysStoppedAnimation<Color>(
-                              AppColors.confirmed,
+                            valueColor: AlwaysStoppedAnimation<Color>(
+                              context.pcSuccessText,
                             ),
                           ),
                         ),
@@ -514,13 +519,19 @@ class _ResultsAnalyticsScreenState extends State<ResultsAnalyticsScreen>
                               minHeight: 6,
                               borderRadius: BorderRadius.circular(6),
                               backgroundColor: context.pcElevated,
-                              valueColor: const AlwaysStoppedAnimation<Color>(
-                                AppColors.gold,
+                              valueColor: AlwaysStoppedAnimation<Color>(
+                                context.pcGoldText,
                               ),
                             ),
                           ),
                           const SizedBox(width: 8),
-                          Text('${l10n.tr('cutoffScore')}: ${r.cutoffScore}'),
+                          Flexible(
+                            child: Text(
+                              '${l10n.tr('cutoffScore')}: ${r.cutoffScore}',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
                         ],
                       ),
                     ],
@@ -575,219 +586,310 @@ class _ResultsAnalyticsScreenState extends State<ResultsAnalyticsScreen>
     );
   }
 
+  double _safeRatio(double value, double maxVal) {
+    if (!value.isFinite || !maxVal.isFinite || maxVal <= 0) return 0.0;
+    return (value / maxVal).clamp(0.0, 1.0);
+  }
+
   Future<void> _openResultDialog(
     BuildContext context,
     PhaseCueStore store,
     AppLocalizations l10n,
   ) async {
-    String examId = store.exams.first.id;
-    final stageCtrl = TextEditingController(text: 'Preliminary / Tier I');
-    final totalCtrl = TextEditingController();
-    final maxCtrl = TextEditingController();
-    final cutoffCtrl = TextEditingController();
-    final rankCtrl = TextEditingController();
-    final meritCtrl = TextEditingController();
-    String qual = 'qualified';
-    final sections = <SectionScore>[];
-
-    final ok = await showDialog<bool>(
+    if (store.exams.isEmpty) return;
+    final created = await showDialog<ExamResult>(
       context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDlg) => AlertDialog(
-          title: Text(l10n.tr('addResult')),
-          content: SizedBox(
-            width: ResponsiveLayout.dialogWidth(ctx, max: 480),
-            child: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  DropdownButtonFormField<String>(
-                    initialValue: examId,
-                    isExpanded: true,
-                    decoration:
-                        InputDecoration(labelText: l10n.tr('relatedExam')),
-                    items: store.exams
-                        .map((e) => DropdownMenuItem(
-                              value: e.id,
-                              child: Text(e.name,
-                                  overflow: TextOverflow.ellipsis),
-                            ))
-                        .toList(),
-                    onChanged: (v) {
-                      if (v != null) setDlg(() => examId = v);
-                    },
-                  ),
-                  const SizedBox(height: 10),
-                  TextField(
-                    controller: stageCtrl,
-                    decoration: InputDecoration(labelText: l10n.tr('stageName')),
-                  ),
-                  const SizedBox(height: 10),
-                  ResponsiveFieldPair(
-                    breakpoint: 360,
-                    spacing: 10,
-                    first: TextField(
-                      controller: totalCtrl,
-                      keyboardType: TextInputType.number,
-                      decoration:
-                          InputDecoration(labelText: l10n.tr('totalScore')),
-                    ),
-                    second: TextField(
-                      controller: maxCtrl,
-                      keyboardType: TextInputType.number,
-                      decoration:
-                          InputDecoration(labelText: l10n.tr('maxScore')),
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                  ResponsiveFieldPair(
-                    breakpoint: 360,
-                    spacing: 10,
-                    first: TextField(
-                      controller: cutoffCtrl,
-                      keyboardType: TextInputType.number,
-                      decoration:
-                          InputDecoration(labelText: l10n.tr('cutoffScore')),
-                    ),
-                    second: TextField(
-                      controller: rankCtrl,
-                      decoration:
-                          InputDecoration(labelText: l10n.tr('rankLabel')),
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                  DropdownButtonFormField<String>(
-                    initialValue: qual,
-                    isExpanded: true,
-                    decoration: InputDecoration(
-                        labelText: l10n.tr('qualificationStatus')),
-                    items: ['qualified', 'notQualified', 'awaited']
-                        .map((q) => DropdownMenuItem(
-                              value: q,
-                              child: Text(l10n.tr(q)),
-                            ))
-                        .toList(),
-                    onChanged: (v) => setDlg(() => qual = v ?? qual),
-                  ),
-                  const SizedBox(height: 10),
-                  TextField(
-                    controller: meritCtrl,
-                    decoration:
-                        InputDecoration(labelText: l10n.tr('meritStatus')),
-                  ),
-                  const SizedBox(height: 10),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 6,
-                    alignment: WrapAlignment.spaceBetween,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    children: [
-                      Text(l10n.tr('sectionScores')),
-                      TextButton.icon(
-                        onPressed: () async {
-                          final sName = TextEditingController();
-                          final sScore = TextEditingController();
-                          final sMax = TextEditingController();
-                          final added = await showDialog<bool>(
-                            context: ctx,
-                            builder: (dCtx) => AlertDialog(
-                              title: Text(l10n.tr('addSection')),
-                              content: SizedBox(
-                                width:
-                                    ResponsiveLayout.dialogWidth(dCtx, max: 380),
-                                child: SingleChildScrollView(
-                                  child: Column(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      TextField(
-                                        controller: sName,
-                                        decoration: InputDecoration(
-                                            labelText: l10n.tr('sectionName')),
-                                      ),
-                                      const SizedBox(height: 8),
-                                      TextField(
-                                        controller: sScore,
-                                        keyboardType: TextInputType.number,
-                                        decoration: InputDecoration(
-                                            labelText: l10n.tr('sectionMarks')),
-                                      ),
-                                      const SizedBox(height: 8),
-                                      TextField(
-                                        controller: sMax,
-                                        keyboardType: TextInputType.number,
-                                        decoration: InputDecoration(
-                                            labelText: l10n.tr('maxScore')),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ),
-                              actions: [
-                                TextButton(
-                                  onPressed: () => Navigator.pop(dCtx, false),
-                                  child: Text(l10n.tr('cancel')),
-                                ),
-                                FilledButton(
-                                  onPressed: () => Navigator.pop(dCtx, true),
-                                  child: Text(l10n.tr('save')),
-                                ),
-                              ],
-                            ),
-                          );
-                          if (added == true && sName.text.trim().isNotEmpty) {
-                            setDlg(() {
-                              sections.add(SectionScore(
-                                name: sName.text.trim(),
-                                score: double.tryParse(sScore.text.trim()) ?? 0,
-                                maxScore: double.tryParse(sMax.text.trim()),
-                              ));
-                            });
-                          }
-                        },
-                        icon: const Icon(Icons.add_rounded, size: 16),
-                        label: Text(l10n.tr('addSection')),
-                      ),
-                    ],
-                  ),
-                  ...sections.map((s) => ListTile(
-                        dense: true,
-                        contentPadding: EdgeInsets.zero,
-                        title: Text(s.name),
-                        trailing: Text('${s.score}/${s.maxScore ?? "-"}'),
-                      )),
-                ],
-              ),
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: Text(l10n.tr('cancel')),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(ctx, true),
-              child: Text(l10n.tr('save')),
-            ),
-          ],
-        ),
+      builder: (_) => _AddResultDialog(
+        store: store,
+        l10n: l10n,
+        id: _uuid.v4(),
       ),
     );
-    if (ok == true) {
-      await store.saveResult(ExamResult(
-        id: _uuid.v4(),
-        examId: examId,
-        stageName: stageCtrl.text.trim(),
-        examDate: store.findExamById(examId)?.examDate,
-        sectionScores: sections,
-        totalScore: double.tryParse(totalCtrl.text.trim()) ?? 0,
-        maxScore: double.tryParse(maxCtrl.text.trim()),
-        cutoffScore: double.tryParse(cutoffCtrl.text.trim()),
-        rankText: rankCtrl.text.trim(),
-        qualificationStatus: qual,
-        meritStatus: meritCtrl.text.trim(),
-        createdAt: DateTime.now(),
-      ));
+    if (created != null) {
+      await store.saveResult(created);
     }
+  }
+}
+
+class _AddResultDialog extends StatefulWidget {
+  const _AddResultDialog({
+    required this.store,
+    required this.l10n,
+    required this.id,
+  });
+
+  final PhaseCueStore store;
+  final AppLocalizations l10n;
+  final String id;
+
+  @override
+  State<_AddResultDialog> createState() => _AddResultDialogState();
+}
+
+class _AddResultDialogState extends State<_AddResultDialog> {
+  late String _examId;
+  final _stageCtrl = TextEditingController();
+  final _totalCtrl = TextEditingController();
+  final _maxCtrl = TextEditingController();
+  final _cutoffCtrl = TextEditingController();
+  final _rankCtrl = TextEditingController();
+  final _meritCtrl = TextEditingController();
+  String _qual = 'qualified';
+  final List<SectionScore> _sections = [];
+
+  @override
+  void initState() {
+    super.initState();
+    _examId = widget.store.exams.first.id;
+  }
+
+  @override
+  void dispose() {
+    for (final c in [
+      _stageCtrl,
+      _totalCtrl,
+      _maxCtrl,
+      _cutoffCtrl,
+      _rankCtrl,
+      _meritCtrl,
+    ]) {
+      c.dispose();
+    }
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = widget.l10n;
+    final exams = widget.store.exams;
+    final effectiveExamId = exams.any((e) => e.id == _examId)
+        ? _examId
+        : (exams.isNotEmpty ? exams.first.id : '');
+
+    return AlertDialog(
+      title: Text(l10n.tr('addResult')),
+      content: SizedBox(
+        width: ResponsiveLayout.dialogWidth(context, max: 480),
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (exams.isNotEmpty)
+                DropdownButtonFormField<String>(
+                  key: ValueKey('result_exam_$effectiveExamId'),
+                  initialValue: effectiveExamId,
+                  isExpanded: true,
+                  decoration: InputDecoration(labelText: l10n.tr('relatedExam')),
+                  items: exams
+                      .map((e) => DropdownMenuItem(
+                            value: e.id,
+                            child: Text(e.name, overflow: TextOverflow.ellipsis),
+                          ))
+                      .toList(),
+                  onChanged: (v) {
+                    if (v != null) setState(() => _examId = v);
+                  },
+                ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: _stageCtrl,
+                decoration: InputDecoration(labelText: l10n.tr('stageName')),
+              ),
+              const SizedBox(height: 10),
+              ResponsiveFieldPair(
+                breakpoint: 360,
+                spacing: 10,
+                first: TextField(
+                  controller: _totalCtrl,
+                  keyboardType: TextInputType.number,
+                  decoration: InputDecoration(labelText: l10n.tr('totalScore')),
+                ),
+                second: TextField(
+                  controller: _maxCtrl,
+                  keyboardType: TextInputType.number,
+                  decoration: InputDecoration(labelText: l10n.tr('maxScore')),
+                ),
+              ),
+              const SizedBox(height: 10),
+              ResponsiveFieldPair(
+                breakpoint: 360,
+                spacing: 10,
+                first: TextField(
+                  controller: _cutoffCtrl,
+                  keyboardType: TextInputType.number,
+                  decoration: InputDecoration(labelText: l10n.tr('cutoffScore')),
+                ),
+                second: TextField(
+                  controller: _rankCtrl,
+                  decoration: InputDecoration(labelText: l10n.tr('rankLabel')),
+                ),
+              ),
+              const SizedBox(height: 10),
+              DropdownButtonFormField<String>(
+                initialValue: _qual,
+                isExpanded: true,
+                decoration:
+                    InputDecoration(labelText: l10n.tr('qualificationStatus')),
+                items: ['qualified', 'notQualified', 'awaited']
+                    .map((q) => DropdownMenuItem(
+                          value: q,
+                          child: Text(l10n.tr(q)),
+                        ))
+                    .toList(),
+                onChanged: (v) => setState(() => _qual = v ?? _qual),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: _meritCtrl,
+                decoration: InputDecoration(labelText: l10n.tr('meritStatus')),
+              ),
+              const SizedBox(height: 10),
+              Wrap(
+                spacing: 8,
+                runSpacing: 6,
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  Text(l10n.tr('sectionScores')),
+                  TextButton.icon(
+                    onPressed: () async {
+                      final added = await showDialog<SectionScore>(
+                        context: context,
+                        builder: (_) => _AddSectionDialog(l10n: l10n),
+                      );
+                      if (added != null && mounted) {
+                        setState(() => _sections.add(added));
+                      }
+                    },
+                    icon: const Icon(Icons.add_rounded, size: 16),
+                    label: Text(l10n.tr('addSection')),
+                  ),
+                ],
+              ),
+              ..._sections.map((s) => ListTile(
+                    dense: true,
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(s.name),
+                    trailing: Text('${s.score}/${s.maxScore ?? "-"}'),
+                  )),
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: Text(l10n.tr('cancel')),
+        ),
+        FilledButton(
+          onPressed: effectiveExamId.isEmpty
+              ? null
+              : () {
+                  final stageText = _stageCtrl.text.trim();
+                  Navigator.pop(
+                    context,
+                    ExamResult(
+                      id: widget.id,
+                      examId: effectiveExamId,
+                      stageName:
+                          stageText.isEmpty ? l10n.tr('stageName') : stageText,
+                      examDate: widget.store.findExamById(effectiveExamId)?.examDate,
+                      sectionScores: List<SectionScore>.from(_sections),
+                      totalScore: double.tryParse(_totalCtrl.text.trim()) ?? 0,
+                      maxScore: double.tryParse(_maxCtrl.text.trim()),
+                      cutoffScore: double.tryParse(_cutoffCtrl.text.trim()),
+                      rankText: _rankCtrl.text.trim(),
+                      qualificationStatus: _qual,
+                      meritStatus: _meritCtrl.text.trim(),
+                      createdAt: DateTime.now(),
+                    ),
+                  );
+                },
+          child: Text(l10n.tr('save')),
+        ),
+      ],
+    );
+  }
+}
+
+class _AddSectionDialog extends StatefulWidget {
+  const _AddSectionDialog({required this.l10n});
+
+  final AppLocalizations l10n;
+
+  @override
+  State<_AddSectionDialog> createState() => _AddSectionDialogState();
+}
+
+class _AddSectionDialogState extends State<_AddSectionDialog> {
+  final _nameCtrl = TextEditingController();
+  final _scoreCtrl = TextEditingController();
+  final _maxCtrl = TextEditingController();
+
+  @override
+  void dispose() {
+    _nameCtrl.dispose();
+    _scoreCtrl.dispose();
+    _maxCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = widget.l10n;
+    return AlertDialog(
+      title: Text(l10n.tr('addSection')),
+      content: SizedBox(
+        width: ResponsiveLayout.dialogWidth(context, max: 380),
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                controller: _nameCtrl,
+                decoration: InputDecoration(labelText: l10n.tr('sectionName')),
+              ),
+              const SizedBox(height: 8),
+              TextField(
+                controller: _scoreCtrl,
+                keyboardType: TextInputType.number,
+                decoration: InputDecoration(labelText: l10n.tr('sectionMarks')),
+              ),
+              const SizedBox(height: 8),
+              TextField(
+                controller: _maxCtrl,
+                keyboardType: TextInputType.number,
+                decoration: InputDecoration(labelText: l10n.tr('maxScore')),
+              ),
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: Text(l10n.tr('cancel')),
+        ),
+        FilledButton(
+          onPressed: () {
+            final name = _nameCtrl.text.trim();
+            if (name.isEmpty) {
+              Navigator.pop(context);
+              return;
+            }
+            Navigator.pop(
+              context,
+              SectionScore(
+                name: name,
+                score: double.tryParse(_scoreCtrl.text.trim()) ?? 0,
+                maxScore: double.tryParse(_maxCtrl.text.trim()),
+              ),
+            );
+          },
+          child: Text(l10n.tr('save')),
+        ),
+      ],
+    );
   }
 }
 

@@ -2,15 +2,21 @@
 ; Produces a standalone single-file Windows installer:
 ;   build\windows\installer\PhaseCue-Setup-<Version>.exe
 ;
+; Build commands:
+;   ISCC.exe /DAppVersion=<version> windows\installer\phasecue_setup.iss
+;   Optional Authenticode signing (configure SignTool in Inno Setup IDE or CLI):
+;     ISCC.exe /DAppVersion=<version> /DSignToolName=signtool /SSignToolName="signtool.exe sign /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 /f $qpath\to\cert.pfx$q $f" windows\installer\phasecue_setup.iss
+;
 ; Features:
 ;   - Per-user (no admin required) OR All-users (Program Files) install mode dialog
 ;   - Custom install folder / storage location picker (DisableDirPage=no)
 ;   - Start Menu folder customization & Desktop Shortcut checkbox task
+;   - phasecue:// custom URI protocol handler (scoped cleanly per-user/all-users)
 ;   - App-local Microsoft VC++ CRT DLL bundling (works on clean Windows 10/11 PCs)
 ;   - Clean Uninstall entry in Windows Settings -> Installed Apps
 
 #ifndef AppVersion
-  #define AppVersion "1.0.0"
+  #define AppVersion "1.1.0"
 #endif
 
 #ifndef ReleaseDir
@@ -26,7 +32,7 @@ AppId={{B48C8D2A-7F13-4B21-A9D0-5C8F3D2A19E0}
 AppName=PhaseCue
 AppVersion={#AppVersion}
 AppVerName=PhaseCue {#AppVersion}
-AppPublisher=PhaseCue
+AppPublisher=InvisusNova
 AppComments=Your Offline Exam Companion - Track, Plan, Prepare, Get Alerted
 DefaultDirName={autopf}\PhaseCue
 DefaultGroupName=PhaseCue
@@ -53,6 +59,10 @@ WizardSmallImageFile=branding\wizard_small_light.png
 WizardSmallImageBackColor=white
 CloseApplications=yes
 RestartApplications=yes
+#ifdef SignToolName
+SignTool={#SignToolName}
+SignedUninstaller=yes
+#endif
 
 [Languages]
 Name: "english"; MessagesFile: "compiler:Default.isl"
@@ -69,6 +79,12 @@ Source: "{#VcCrtDir}\*.dll"; DestDir: "{app}"; Flags: ignoreversion
 #elif FileExists(DefaultVcCrtDir + "\vcruntime140.dll")
 Source: "{#DefaultVcCrtDir}\*.dll"; DestDir: "{app}"; Flags: ignoreversion
 #endif
+
+[Registry]
+Root: HKA; Subkey: "Software\Classes\phasecue"; ValueType: string; ValueName: ""; ValueData: "URL:PhaseCue Protocol"; Flags: uninsdeletekey
+Root: HKA; Subkey: "Software\Classes\phasecue"; ValueType: string; ValueName: "URL Protocol"; ValueData: ""
+Root: HKA; Subkey: "Software\Classes\phasecue\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: "{app}\phasecue.exe,0"
+Root: HKA; Subkey: "Software\Classes\phasecue\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\phasecue.exe"" ""%1"""
 
 [Icons]
 Name: "{group}\PhaseCue"; Filename: "{app}\phasecue.exe"; IconFilename: "{app}\phasecue.exe"; AppUserModelID: "com.phasecue.PhaseCue"

@@ -38,6 +38,7 @@ class ResourceLauncherService {
   }
 
   Future<bool> openLocalFileExternally(String filePath) async {
+    if (kIsWeb || filePath.isEmpty) return false;
     final file = File(filePath);
     if (!await file.exists()) return false;
     try {
@@ -64,20 +65,33 @@ class ResourceLauncherService {
     required String title,
     required String url,
   }) async {
-    await SharePlus.instance.share(
-      ShareParams(text: '$title\n$url'),
-    );
+    try {
+      await SharePlus.instance.share(
+        ShareParams(text: '$title\n$url'),
+      );
+    } catch (_) {}
   }
 
-  Future<void> shareLocalFile({
+  Future<bool> shareLocalFile({
     required String filePath,
     String? subject,
   }) async {
-    await SharePlus.instance.share(
-      ShareParams(
-        files: [XFile(filePath)],
-        subject: subject,
-      ),
-    );
+    if (kIsWeb || filePath.isEmpty) return false;
+    try {
+      final exists = await File(filePath).exists();
+      if (!exists) return false;
+      if (Platform.isLinux) {
+        return await openLocalFileExternally(filePath);
+      }
+      await SharePlus.instance.share(
+        ShareParams(
+          files: [XFile(filePath)],
+          subject: subject,
+        ),
+      );
+      return true;
+    } catch (_) {
+      return false;
+    }
   }
 }

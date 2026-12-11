@@ -1,0 +1,11 @@
+[Desktop Entry]
+Name=PhaseCue
+Comment=Your Offline Exam Companion - Track, Plan, Prepare, Get Alerted
+Exec=phasecue %u
+Icon=com.phasecue.phasecue
+Terminal=false
+Type=Application
+Categories=Education;Utility;
+Keywords=exam;countdown;study;planner;tracker;
+StartupWMClass=com.phasecue.phasecue
+MimeType=x-scheme-handler/phasecue;

@@ -76,6 +76,13 @@ class MoreHubScreen extends StatelessWidget {
           runSpacing: 12,
           children: items.map((item) {
             final (section, icon, title, color) = item;
+            final fgColor = context.isDark
+                ? color
+                : Color.lerp(
+                    color,
+                    AppColors.lightTextPrimary,
+                    color.computeLuminance() > 0.35 ? 0.56 : 0.40,
+                  )!;
             return Material(
               color: context.pcSurface,
               shape: RoundedRectangleBorder(
@@ -94,10 +101,11 @@ class MoreHubScreen extends StatelessWidget {
                       Container(
                         padding: const EdgeInsets.all(10),
                         decoration: BoxDecoration(
-                          color: color.withValues(alpha: 0.16),
+                          color: color.withValues(
+                              alpha: context.isDark ? 0.16 : 0.13),
                           borderRadius: BorderRadius.circular(12),
                         ),
-                        child: Icon(icon, color: color, size: 22),
+                        child: Icon(icon, color: fgColor, size: 22),
                       ),
                       const SizedBox(height: 14),
                       Row(

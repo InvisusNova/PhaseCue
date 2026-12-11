@@ -25,6 +25,26 @@ class PhaseCueRepository {
 
   Future<Database> get _db => _helper.database;
 
+  /// Updates an existing row in place without triggering SQLite `ON DELETE`
+  /// cascades or `SET NULL` actions, inserting only when no row matches.
+  Future<void> _upsertRow(
+    DatabaseExecutor db,
+    String table,
+    Map<String, Object?> row, {
+    String keyColumn = 'id',
+  }) async {
+    final keyValue = row[keyColumn];
+    final updated = await db.update(
+      table,
+      row,
+      where: '$keyColumn = ?',
+      whereArgs: [keyValue],
+    );
+    if (updated == 0) {
+      await db.insert(table, row);
+    }
+  }
+
   // ---------------------------------------------------------------------------
   // EXAMS & HISTORY
   // ---------------------------------------------------------------------------
@@ -42,28 +62,28 @@ class PhaseCueRepository {
   }) async {
     final db = await _db;
     await db.transaction((txn) async {
-      await txn.insert(
-        'exams',
-        exam.toDbMap(),
-        conflictAlgorithm: ConflictAlgorithm.replace,
-      );
+      await _upsertRow(txn, 'exams', exam.toDbMap());
       if (stages != null) {
-        await txn.delete('exam_stages', where: 'exam_id = ?', whereArgs: [exam.id]);
+        final keepIds =
+            stages.map((s) => s.id).where((id) => id.isNotEmpty).toList();
+        if (keepIds.isEmpty) {
+          await txn.delete('exam_stages',
+              where: 'exam_id = ?', whereArgs: [exam.id]);
+        } else {
+          final placeholders = List.filled(keepIds.length, '?').join(',');
+          await txn.delete(
+            'exam_stages',
+            where: 'exam_id = ? AND id NOT IN ($placeholders)',
+            whereArgs: [exam.id, ...keepIds],
+          );
+        }
         for (var i = 0; i < stages.length; i++) {
           final st = stages[i].copyWith(examId: exam.id, stageOrder: i);
-          await txn.insert(
-            'exam_stages',
-            st.toDbMap(),
-            conflictAlgorithm: ConflictAlgorithm.replace,
-          );
+          await _upsertRow(txn, 'exam_stages', st.toDbMap());
         }
       }
       if (historyEntry != null) {
-        await txn.insert(
-          'exam_history',
-          historyEntry.toDbMap(),
-          conflictAlgorithm: ConflictAlgorithm.replace,
-        );
+        await _upsertRow(txn, 'exam_history', historyEntry.toDbMap());
       }
     });
   }
@@ -83,11 +103,7 @@ class PhaseCueRepository {
 
   Future<void> addHistoryEntry(ExamHistoryEntry entry) async {
     final db = await _db;
-    await db.insert(
-      'exam_history',
-      entry.toDbMap(),
-      conflictAlgorithm: ConflictAlgorithm.replace,
-    );
+    await _upsertRow(db, 'exam_history', entry.toDbMap());
   }
 
   // ---------------------------------------------------------------------------
@@ -102,11 +118,7 @@ class PhaseCueRepository {
 
   Future<void> upsertStage(ExamStage stage) async {
     final db = await _db;
-    await db.insert(
-      'exam_stages',
-      stage.toDbMap(),
-      conflictAlgorithm: ConflictAlgorithm.replace,
-    );
+    await _upsertRow(db, 'exam_stages', stage.toDbMap());
   }
 
   Future<void> deleteStage(String stageId) async {
@@ -140,11 +152,7 @@ class PhaseCueRepository {
 
   Future<void> upsertResource(ExamResource resource) async {
     final db = await _db;
-    await db.insert(
-      'exam_resources',
-      resource.toDbMap(),
-      conflictAlgorithm: ConflictAlgorithm.replace,
-    );
+    await _upsertRow(db, 'exam_resources', resource.toDbMap());
   }
 
   Future<void> deleteResource(String resourceId) async {
@@ -164,16 +172,24 @@ class PhaseCueRepository {
 
   Future<void> upsertDocument(LocalDocument doc) async {
     final db = await _db;
-    await db.insert(
-      'local_documents',
-      doc.toDbMap(),
-      conflictAlgorithm: ConflictAlgorithm.replace,
-    );
+    await _upsertRow(db, 'local_documents', doc.toDbMap());
   }
 
   Future<void> deleteDocument(String docId) async {
     final db = await _db;
-    await db.delete('local_documents', where: 'id = ?', whereArgs: [docId]);
+    await db.transaction((txn) async {
+      await txn.update(
+        'exam_resources',
+        {
+          'local_document_id': null,
+          'local_file_path': null,
+          'availability_status': 'onlineLink',
+        },
+        where: 'local_document_id = ?',
+        whereArgs: [docId],
+      );
+      await txn.delete('local_documents', where: 'id = ?', whereArgs: [docId]);
+    });
   }
 
   // ---------------------------------------------------------------------------
@@ -188,11 +204,7 @@ class PhaseCueRepository {
 
   Future<void> upsertReminder(ReminderItem reminder) async {
     final db = await _db;
-    await db.insert(
-      'reminders',
-      reminder.toDbMap(),
-      conflictAlgorithm: ConflictAlgorithm.replace,
-    );
+    await _upsertRow(db, 'reminders', reminder.toDbMap());
   }
 
   Future<void> deleteReminder(String id) async {
@@ -209,11 +221,7 @@ class PhaseCueRepository {
 
   Future<void> logNotificationHistory(NotificationHistoryItem item) async {
     final db = await _db;
-    await db.insert(
-      'notification_history',
-      item.toDbMap(),
-      conflictAlgorithm: ConflictAlgorithm.replace,
-    );
+    await _upsertRow(db, 'notification_history', item.toDbMap());
   }
 
   // ---------------------------------------------------------------------------
@@ -228,11 +236,7 @@ class PhaseCueRepository {
 
   Future<void> upsertCalendarEvent(CalendarEvent event) async {
     final db = await _db;
-    await db.insert(
-      'calendar_events',
-      event.toDbMap(),
-      conflictAlgorithm: ConflictAlgorithm.replace,
-    );
+    await _upsertRow(db, 'calendar_events', event.toDbMap());
   }
 
   Future<void> deleteCalendarEvent(String id) async {
@@ -255,11 +259,7 @@ class PhaseCueRepository {
 
   Future<void> upsertNote(NoteItem note) async {
     final db = await _db;
-    await db.insert(
-      'notes',
-      note.toDbMap(),
-      conflictAlgorithm: ConflictAlgorithm.replace,
-    );
+    await _upsertRow(db, 'notes', note.toDbMap());
   }
 
   Future<void> deleteNote(String id) async {
@@ -278,11 +278,7 @@ class PhaseCueRepository {
 
   Future<void> upsertStudyTask(StudyTask task) async {
     final db = await _db;
-    await db.insert(
-      'study_tasks',
-      task.toDbMap(),
-      conflictAlgorithm: ConflictAlgorithm.replace,
-    );
+    await _upsertRow(db, 'study_tasks', task.toDbMap());
   }
 
   Future<void> deleteStudyTask(String id) async {
@@ -302,11 +298,7 @@ class PhaseCueRepository {
 
   Future<void> upsertResult(ExamResult result) async {
     final db = await _db;
-    await db.insert(
-      'results',
-      result.toDbMap(),
-      conflictAlgorithm: ConflictAlgorithm.replace,
-    );
+    await _upsertRow(db, 'results', result.toDbMap());
   }
 
   Future<void> deleteResult(String id) async {
@@ -326,11 +318,7 @@ class PhaseCueRepository {
 
   Future<void> upsertWidgetConfig(WidgetConfig config) async {
     final db = await _db;
-    await db.insert(
-      'widget_configs',
-      config.toDbMap(),
-      conflictAlgorithm: ConflictAlgorithm.replace,
-    );
+    await _upsertRow(db, 'widget_configs', config.toDbMap());
   }
 
   Future<void> deleteWidgetConfig(String id) async {
@@ -353,10 +341,12 @@ class PhaseCueRepository {
     final rawCats = map['custom_categories'];
     List<String> cats = [];
     if (rawCats != null && rawCats.isNotEmpty) {
-      final decoded = jsonDecode(rawCats);
-      if (decoded is List) {
-        cats = decoded.map((e) => e.toString()).toList();
-      }
+      try {
+        final decoded = jsonDecode(rawCats);
+        if (decoded is List) {
+          cats = decoded.map((e) => e.toString()).toList();
+        }
+      } catch (_) {}
     }
 
     return AppSettings(
@@ -377,10 +367,11 @@ class PhaseCueRepository {
     };
     await db.transaction((txn) async {
       for (final e in entries.entries) {
-        await txn.insert(
+        await _upsertRow(
+          txn,
           'app_settings',
           {'key': e.key, 'value': e.value},
-          conflictAlgorithm: ConflictAlgorithm.replace,
+          keyColumn: 'key',
         );
       }
     });
@@ -398,11 +389,7 @@ class PhaseCueRepository {
 
   Future<void> addBackupMetadata(BackupMetadata meta) async {
     final db = await _db;
-    await db.insert(
-      'backup_metadata',
-      meta.toDbMap(),
-      conflictAlgorithm: ConflictAlgorithm.replace,
-    );
+    await _upsertRow(db, 'backup_metadata', meta.toDbMap());
   }
 
   Future<void> clearAllUserData({bool keepSettings = true}) async {
@@ -453,6 +440,7 @@ class PhaseCueRepository {
           'exam_resources',
           'local_documents',
           'reminders',
+          'notification_history',
           'calendar_events',
           'notes',
           'study_tasks',
@@ -468,48 +456,37 @@ class PhaseCueRepository {
       }
 
       for (final item in exams) {
-        await txn.insert('exams', item.toDbMap(),
-            conflictAlgorithm: ConflictAlgorithm.replace);
+        await _upsertRow(txn, 'exams', item.toDbMap());
       }
       for (final item in stages) {
-        await txn.insert('exam_stages', item.toDbMap(),
-            conflictAlgorithm: ConflictAlgorithm.replace);
+        await _upsertRow(txn, 'exam_stages', item.toDbMap());
       }
       for (final item in documents) {
-        await txn.insert('local_documents', item.toDbMap(),
-            conflictAlgorithm: ConflictAlgorithm.replace);
+        await _upsertRow(txn, 'local_documents', item.toDbMap());
       }
       for (final item in resources) {
-        await txn.insert('exam_resources', item.toDbMap(),
-            conflictAlgorithm: ConflictAlgorithm.replace);
+        await _upsertRow(txn, 'exam_resources', item.toDbMap());
       }
       for (final item in reminders) {
-        await txn.insert('reminders', item.toDbMap(),
-            conflictAlgorithm: ConflictAlgorithm.replace);
+        await _upsertRow(txn, 'reminders', item.toDbMap());
       }
       for (final item in events) {
-        await txn.insert('calendar_events', item.toDbMap(),
-            conflictAlgorithm: ConflictAlgorithm.replace);
+        await _upsertRow(txn, 'calendar_events', item.toDbMap());
       }
       for (final item in notes) {
-        await txn.insert('notes', item.toDbMap(),
-            conflictAlgorithm: ConflictAlgorithm.replace);
+        await _upsertRow(txn, 'notes', item.toDbMap());
       }
       for (final item in tasks) {
-        await txn.insert('study_tasks', item.toDbMap(),
-            conflictAlgorithm: ConflictAlgorithm.replace);
+        await _upsertRow(txn, 'study_tasks', item.toDbMap());
       }
       for (final item in results) {
-        await txn.insert('results', item.toDbMap(),
-            conflictAlgorithm: ConflictAlgorithm.replace);
+        await _upsertRow(txn, 'results', item.toDbMap());
       }
       for (final item in widgets) {
-        await txn.insert('widget_configs', item.toDbMap(),
-            conflictAlgorithm: ConflictAlgorithm.replace);
+        await _upsertRow(txn, 'widget_configs', item.toDbMap());
       }
       for (final item in history) {
-        await txn.insert('exam_history', item.toDbMap(),
-            conflictAlgorithm: ConflictAlgorithm.replace);
+        await _upsertRow(txn, 'exam_history', item.toDbMap());
       }
     });
   }

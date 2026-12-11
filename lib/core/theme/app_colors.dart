@@ -14,17 +14,23 @@ abstract final class AppColors {
   static const Color electricViolet = Color(0xFF965CFF);
   static const Color lavender = Color(0xFFC6A7FF);
   static const Color gold = Color(0xFFF4C45E);
-  static const Color warmGoldDark = Color(0xFFB57C14);
+  static const Color warmGoldDark = Color(0xFF8C5A00);
   static const Color white = Color(0xFFFFFFFF);
   static const Color mutedGrey = Color(0xFF9BA7C2);
 
-  // Light Theme Surfaces
+  // Light Theme Surfaces & High-Contrast Semantic Foregrounds (>= 4.5:1 on light cards)
   static const Color lightBackground = Color(0xFFF4F6FC);
   static const Color lightSurface = Color(0xFFFFFFFF);
+  static const Color lightCard = Color(0xFFF7F9FE);
   static const Color lightElevated = Color(0xFFEEF1FA);
   static const Color lightBorder = Color(0xFFD7DFF0);
   static const Color lightTextPrimary = Color(0xFF101936);
-  static const Color lightTextSecondary = Color(0xFF52607E);
+  static const Color lightTextSecondary = Color(0xFF475573);
+  static const Color lightConfirmedDark = Color(0xFF15803D);
+  static const Color lightCompletedDark = Color(0xFF047857);
+  static const Color lightOngoingDark = Color(0xFF0369A1);
+  static const Color lightPostponedDark = Color(0xFFC2410C);
+  static const Color lightCancelledDark = Color(0xFFB91C1C);
 
   // Semantic Status Colors
   static const Color confirmed = Color(0xFF22C55E);

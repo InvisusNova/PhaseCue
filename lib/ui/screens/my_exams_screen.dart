@@ -66,6 +66,18 @@ class _MyExamsScreenState extends State<MyExamsScreen> {
       ...store.exams.map((e) => e.category).where((c) => c.isNotEmpty),
     }.toList();
 
+    final effectiveCategoryFilter =
+        _categoryFilter.isNotEmpty && categories.contains(_categoryFilter)
+            ? _categoryFilter
+            : '';
+    if (effectiveCategoryFilter != _categoryFilter) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _categoryFilter != effectiveCategoryFilter) {
+          setState(() => _categoryFilter = effectiveCategoryFilter);
+        }
+      });
+    }
+
     final filtered = store.exams.where((e) {
       if (_statusTab == 'archived') {
         if (!e.isArchived) return false;
@@ -86,7 +98,8 @@ class _MyExamsScreenState extends State<MyExamsScreen> {
           return false;
         }
       }
-      if (_categoryFilter.isNotEmpty && e.category != _categoryFilter) {
+      if (effectiveCategoryFilter.isNotEmpty &&
+          e.category != effectiveCategoryFilter) {
         return false;
       }
       if (query.isNotEmpty) {
@@ -193,11 +206,11 @@ class _MyExamsScreenState extends State<MyExamsScreen> {
                 ),
                 const SizedBox(width: 6),
                 PopupMenuButton<String>(
-                  tooltip: l10n.tr('category'),
+                  tooltip: l10n.tr('filterBy'),
                   icon: Container(
                     padding: const EdgeInsets.all(10),
                     decoration: BoxDecoration(
-                      color: _categoryFilter.isNotEmpty
+                      color: effectiveCategoryFilter.isNotEmpty
                           ? AppColors.royalPurple.withValues(alpha: 0.25)
                           : context.pcCard,
                       borderRadius: BorderRadius.circular(14),
@@ -209,28 +222,30 @@ class _MyExamsScreenState extends State<MyExamsScreen> {
                   itemBuilder: (_) => [
                     PopupMenuItem(value: '', child: Text(l10n.tr('all'))),
                     ...categories.map(
-                      (c) => PopupMenuItem(value: c, child: Text(c)),
+                      (c) => PopupMenuItem(
+                        value: c,
+                        child: Text(l10n.examCategoryLabel(c)),
+                      ),
                     ),
                   ],
                 ),
               ],
             ),
             const SizedBox(height: 12),
-            SizedBox(
-              height: 40,
-              child: ListView.separated(
-                scrollDirection: Axis.horizontal,
-                itemCount: tabs.length,
-                separatorBuilder: (_, _) => const SizedBox(width: 8),
-                itemBuilder: (_, i) {
-                  final (key, label) = tabs[i];
-                  final selected = _statusTab == key;
-                  return ChoiceChip(
-                    label: Text(label),
-                    selected: selected,
-                    onSelected: (_) => setState(() => _statusTab = key),
-                  );
-                },
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: [
+                  for (var i = 0; i < tabs.length; i++) ...[
+                    ChoiceChip(
+                      label: Text(tabs[i].$2),
+                      selected: _statusTab == tabs[i].$1,
+                      onSelected: (_) =>
+                          setState(() => _statusTab = tabs[i].$1),
+                    ),
+                    if (i < tabs.length - 1) const SizedBox(width: 8),
+                  ],
+                ],
               ),
             ),
             const SizedBox(height: 12),
@@ -257,9 +272,30 @@ class _MyExamsScreenState extends State<MyExamsScreen> {
                                 style: Theme.of(context).textTheme.titleMedium,
                               ),
                               const SizedBox(height: 14),
-                              GradientActionButton(
-                                label: '+ ${l10n.tr('addNewExam')}',
-                                onPressed: widget.onAddExam,
+                              Wrap(
+                                spacing: 10,
+                                runSpacing: 10,
+                                alignment: WrapAlignment.center,
+                                children: [
+                                  if (store.exams.isNotEmpty &&
+                                      (_statusTab != 'all' ||
+                                          effectiveCategoryFilter.isNotEmpty ||
+                                          query.isNotEmpty))
+                                    OutlinedButton.icon(
+                                      onPressed: () => setState(() {
+                                        _statusTab = 'all';
+                                        _categoryFilter = '';
+                                        _searchCtrl.clear();
+                                      }),
+                                      icon: const Icon(Icons.refresh_rounded,
+                                          size: 18),
+                                      label: Text(l10n.tr('resetFilters')),
+                                    ),
+                                  GradientActionButton(
+                                    label: '+ ${l10n.tr('addNewExam')}',
+                                    onPressed: widget.onAddExam,
+                                  ),
+                                ],
                               ),
                             ],
                           ),
@@ -296,17 +332,45 @@ class _MyExamsScreenState extends State<MyExamsScreen> {
       completedStageCount: completed,
       countdownFormat: store.settings.defaultCountdownFormat,
       onTap: () => widget.onOpenExam(exam),
-      onToggleFavorite: () => store.toggleExamFavorite(exam),
-      onEdit: () => widget.onEditExam(exam),
-      onDuplicate: () async {
-        await store.duplicateExam(exam);
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text(l10n.tr('examDuplicated'))),
-          );
+      onToggleFavorite: () async {
+        try {
+          await store.toggleExamFavorite(exam);
+        } catch (_) {
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(content: Text(l10n.tr('errorGeneric'))),
+            );
+          }
         }
       },
-      onArchive: () => store.toggleExamArchived(exam),
+      onEdit: () => widget.onEditExam(exam),
+      onDuplicate: () async {
+        try {
+          await store.duplicateExam(exam);
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(content: Text(l10n.tr('examDuplicated'))),
+            );
+          }
+        } catch (_) {
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(content: Text(l10n.tr('errorGeneric'))),
+            );
+          }
+        }
+      },
+      onArchive: () async {
+        try {
+          await store.toggleExamArchived(exam);
+        } catch (_) {
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(content: Text(l10n.tr('errorGeneric'))),
+            );
+          }
+        }
+      },
       onDelete: () => _confirmDelete(store, exam),
     );
   }
@@ -315,28 +379,36 @@ class _MyExamsScreenState extends State<MyExamsScreen> {
     final l10n = store.l10n;
     final ok = await showDialog<bool>(
       context: context,
-      builder: (_) => AlertDialog(
+      builder: (ctx) => AlertDialog(
         title: Text(l10n.tr('deleteExamConfirmTitle')),
         content: Text(l10n.tr('deleteExamConfirmBody')),
         actions: [
           TextButton(
-            onPressed: () => Navigator.pop(context, false),
+            onPressed: () => Navigator.pop(ctx, false),
             child: Text(l10n.tr('cancel')),
           ),
           FilledButton(
             style: FilledButton.styleFrom(backgroundColor: AppColors.cancelled),
-            onPressed: () => Navigator.pop(context, true),
+            onPressed: () => Navigator.pop(ctx, true),
             child: Text(l10n.tr('delete')),
           ),
         ],
       ),
     );
     if (ok == true) {
-      await store.deleteExam(exam.id);
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(l10n.tr('examDeleted'))),
-        );
+      try {
+        await store.deleteExam(exam.id);
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text(l10n.tr('examDeleted'))),
+          );
+        }
+      } catch (_) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text(l10n.tr('errorGeneric'))),
+          );
+        }
       }
     }
   }

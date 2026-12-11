@@ -70,11 +70,12 @@ class _NotesPlannerScreenState extends State<NotesPlannerScreen>
                 children: [
                   IconButton(
                     visualDensity: VisualDensity.compact,
+                    tooltip: l10n.tr('pinNote'),
                     icon: Icon(
                       n.isPinned
                           ? Icons.push_pin_rounded
                           : Icons.push_pin_outlined,
-                      color: n.isPinned ? AppColors.gold : null,
+                      color: n.isPinned ? context.pcGoldText : null,
                       size: 20,
                     ),
                     onPressed: () => store.saveNote(
@@ -109,9 +110,13 @@ class _NotesPlannerScreenState extends State<NotesPlannerScreen>
                   ),
                   IconButton(
                     visualDensity: VisualDensity.compact,
-                    icon: const Icon(Icons.delete_outline_rounded,
-                        color: AppColors.cancelled, size: 19),
-                    onPressed: () => store.deleteNote(n.id),
+                    icon: Icon(Icons.delete_outline_rounded,
+                        color: context.pcDangerText, size: 19),
+                    onPressed: () => _confirmDelete(
+                      context,
+                      l10n,
+                      () => store.deleteNote(n.id),
+                    ),
                   ),
                 ],
               ),
@@ -137,19 +142,21 @@ class _NotesPlannerScreenState extends State<NotesPlannerScreen>
       children: [
         ResponsiveCenterBox(
           maxWidth: 1280,
-          child: TabBar(
-            controller: _tabCtrl,
-            isScrollable: ResponsiveLayout.isSmallPhone(context),
-            tabAlignment: ResponsiveLayout.isSmallPhone(context)
-                ? TabAlignment.start
-                : TabAlignment.fill,
-            indicatorColor: AppColors.electricViolet,
-            tabs: [
-              Tab(text: '${l10n.tr('notesTab')} (${notes.length})'),
-              Tab(text: '${l10n.tr('plannerTab')} (${plannerTasks.length})'),
-              Tab(text: '${l10n.tr('targetsTab')} (${targetTasks.length})'),
-            ],
-          ),
+          child: Builder(builder: (ctx) {
+            final compactTabs = MediaQuery.sizeOf(ctx).width < 520;
+            return TabBar(
+              controller: _tabCtrl,
+              isScrollable: compactTabs,
+              tabAlignment:
+                  compactTabs ? TabAlignment.start : TabAlignment.fill,
+              indicatorColor: context.pcPrimary,
+              tabs: [
+                Tab(text: '${l10n.tr('notesTab')} (${notes.length})'),
+                Tab(text: '${l10n.tr('plannerTab')} (${plannerTasks.length})'),
+                Tab(text: '${l10n.tr('targetsTab')} (${targetTasks.length})'),
+              ],
+            );
+          }),
         ),
         Expanded(
           child: TabBarView(
@@ -297,8 +304,11 @@ class _NotesPlannerScreenState extends State<NotesPlannerScreen>
                                       l10n: l10n,
                                       onToggle: () => store.saveStudyTask(t
                                           .copyWith(isCompleted: !t.isCompleted)),
-                                      onDelete: () =>
-                                          store.deleteStudyTask(t.id),
+                                      onDelete: () => _confirmDelete(
+                                        context,
+                                        l10n,
+                                        () => store.deleteStudyTask(t.id),
+                                      ),
                                     ))
                                 .toList(),
                           ),
@@ -356,8 +366,11 @@ class _NotesPlannerScreenState extends State<NotesPlannerScreen>
                                       l10n: l10n,
                                       onToggle: () => store.saveStudyTask(t
                                           .copyWith(isCompleted: !t.isCompleted)),
-                                      onDelete: () =>
-                                          store.deleteStudyTask(t.id),
+                                      onDelete: () => _confirmDelete(
+                                        context,
+                                        l10n,
+                                        () => store.deleteStudyTask(t.id),
+                                      ),
                                     ))
                                 .toList(),
                           ),
@@ -373,80 +386,73 @@ class _NotesPlannerScreenState extends State<NotesPlannerScreen>
     );
   }
 
+  Future<void> _confirmDelete(
+    BuildContext context,
+    AppLocalizations l10n,
+    Future<void> Function() action,
+  ) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(l10n.tr('deleteConfirmTitle')),
+        content: Text(l10n.tr('deleteConfirmGeneric')),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: Text(l10n.tr('cancel')),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: AppColors.cancelled),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: Text(l10n.tr('delete')),
+          ),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    try {
+      await action();
+    } catch (_) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(l10n.tr('errorGeneric'))),
+        );
+      }
+    }
+  }
+
   Future<void> _openNoteDialog(
     BuildContext context,
     PhaseCueStore store,
     AppLocalizations l10n, {
     NoteItem? existing,
   }) async {
-    final titleCtrl = TextEditingController(text: existing?.title ?? '');
-    final contentCtrl = TextEditingController(text: existing?.content ?? '');
-    String? examId = existing?.examId;
-
-    final ok = await showDialog<bool>(
+    final result = await showDialog<({String title, String content, String? examId})>(
       context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDlg) => AlertDialog(
-          title: Text(existing == null ? l10n.tr('addNote') : l10n.tr('editNote')),
-          content: SizedBox(
-            width: ResponsiveLayout.dialogWidth(ctx, max: 440),
-            child: SingleChildScrollView(
-              child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                TextField(
-                  controller: titleCtrl,
-                  decoration: InputDecoration(labelText: l10n.tr('noteTitle')),
-                ),
-                const SizedBox(height: 10),
-                DropdownButtonFormField<String?>(
-                  initialValue: examId,
-                  isExpanded: true,
-                  decoration: InputDecoration(labelText: l10n.tr('relatedExam')),
-                  items: [
-                    DropdownMenuItem<String?>(
-                        value: null, child: Text(l10n.tr('optional'))),
-                    ...store.exams.map((e) => DropdownMenuItem<String?>(
-                          value: e.id,
-                          child: Text(e.name, overflow: TextOverflow.ellipsis),
-                        )),
-                  ],
-                  onChanged: (v) => setDlg(() => examId = v),
-                ),
-                const SizedBox(height: 10),
-                TextField(
-                  controller: contentCtrl,
-                  maxLines: 5,
-                  decoration: InputDecoration(labelText: l10n.tr('noteContent')),
-                ),
-              ],
-            ),
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: Text(l10n.tr('cancel')),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(ctx, true),
-              child: Text(l10n.tr('save')),
-            ),
-          ],
-        ),
+      builder: (_) => _NoteEditorDialog(
+        l10n: l10n,
+        exams: store.exams,
+        existing: existing,
       ),
     );
-    if (ok == true && titleCtrl.text.trim().isNotEmpty) {
+    if (result == null) return;
+    try {
       final now = DateTime.now();
       await store.saveNote(NoteItem(
         id: existing?.id ?? _uuid.v4(),
-        examId: examId,
-        title: titleCtrl.text.trim(),
-        content: contentCtrl.text.trim(),
+        examId: result.examId,
+        title: result.title,
+        content: result.content,
         isPinned: existing?.isPinned ?? false,
         createdAt: existing?.createdAt ?? now,
         updatedAt: now,
       ));
+    } catch (_) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(l10n.tr('errorGeneric'))),
+        );
+      }
     }
   }
 
@@ -456,92 +462,299 @@ class _NotesPlannerScreenState extends State<NotesPlannerScreen>
     AppLocalizations l10n, {
     required String defaultType,
   }) async {
-    final titleCtrl = TextEditingController();
-    final topicCtrl = TextEditingController();
-    final durationCtrl = TextEditingController(text: '60');
-    String taskType = defaultType;
-    String? examId;
-
-    final ok = await showDialog<bool>(
+    final result = await showDialog<
+        ({
+          String title,
+          String topic,
+          String taskType,
+          String? examId,
+          int durationMinutes,
+        })>(
       context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDlg) => AlertDialog(
-          title: Text(l10n.tr('addTask')),
-          content: SizedBox(
-            width: ResponsiveLayout.dialogWidth(ctx, max: 440),
-            child: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  TextField(
-                    controller: titleCtrl,
-                    decoration: InputDecoration(labelText: l10n.tr('taskTitle')),
-                  ),
-                  const SizedBox(height: 10),
-                  DropdownButtonFormField<String>(
-                    initialValue: taskType,
-                    isExpanded: true,
-                    decoration: InputDecoration(labelText: l10n.tr('taskType')),
-                    items: ['daily_plan', 'goal', 'revision', 'todo']
-                        .map((t) => DropdownMenuItem(
-                              value: t,
-                              child: Text(l10n.taskTypeLabel(t)),
-                            ))
-                        .toList(),
-                    onChanged: (v) => setDlg(() => taskType = v ?? taskType),
-                  ),
-                  const SizedBox(height: 10),
-                  DropdownButtonFormField<String?>(
-                    initialValue: examId,
-                    isExpanded: true,
-                    decoration:
-                        InputDecoration(labelText: l10n.tr('relatedExam')),
-                    items: [
-                      DropdownMenuItem<String?>(
-                          value: null, child: Text(l10n.tr('optional'))),
-                      ...store.exams.map((e) => DropdownMenuItem<String?>(
-                            value: e.id,
-                            child: Text(e.name, overflow: TextOverflow.ellipsis),
-                          )),
-                    ],
-                    onChanged: (v) => setDlg(() => examId = v),
-                  ),
-                  const SizedBox(height: 10),
-                  TextField(
-                    controller: durationCtrl,
-                    keyboardType: TextInputType.number,
-                    decoration:
-                        InputDecoration(labelText: l10n.tr('durationMinutes')),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: Text(l10n.tr('cancel')),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(ctx, true),
-              child: Text(l10n.tr('save')),
-            ),
-          ],
-        ),
+      builder: (_) => _TaskEditorDialog(
+        l10n: l10n,
+        exams: store.exams,
+        defaultType: defaultType,
       ),
     );
-    if (ok == true && titleCtrl.text.trim().isNotEmpty) {
+    if (result == null) return;
+    try {
       await store.saveStudyTask(StudyTask(
         id: _uuid.v4(),
-        examId: examId,
-        title: titleCtrl.text.trim(),
-        topic: topicCtrl.text.trim(),
-        taskType: taskType,
+        examId: result.examId,
+        title: result.title,
+        topic: result.topic,
+        taskType: result.taskType,
         dueDate: DateTime.now(),
-        durationMinutes: int.tryParse(durationCtrl.text.trim()) ?? 60,
+        durationMinutes: result.durationMinutes,
         createdAt: DateTime.now(),
       ));
+    } catch (_) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(l10n.tr('errorGeneric'))),
+        );
+      }
     }
+  }
+}
+
+class _NoteEditorDialog extends StatefulWidget {
+  const _NoteEditorDialog({
+    required this.l10n,
+    required this.exams,
+    this.existing,
+  });
+
+  final AppLocalizations l10n;
+  final List<dynamic> exams;
+  final NoteItem? existing;
+
+  @override
+  State<_NoteEditorDialog> createState() => _NoteEditorDialogState();
+}
+
+class _NoteEditorDialogState extends State<_NoteEditorDialog> {
+  late final TextEditingController _titleCtrl;
+  late final TextEditingController _contentCtrl;
+  String? _examId;
+  String? _titleError;
+
+  @override
+  void initState() {
+    super.initState();
+    _titleCtrl = TextEditingController(text: widget.existing?.title ?? '');
+    _contentCtrl = TextEditingController(text: widget.existing?.content ?? '');
+    final existingExamId = widget.existing?.examId;
+    _examId = widget.exams.any((e) => e.id == existingExamId)
+        ? existingExamId
+        : null;
+  }
+
+  @override
+  void dispose() {
+    _titleCtrl.dispose();
+    _contentCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = widget.l10n;
+    return AlertDialog(
+      title: Text(
+          widget.existing == null ? l10n.tr('addNote') : l10n.tr('editNote')),
+      content: SizedBox(
+        width: ResponsiveLayout.dialogWidth(context, max: 440),
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                controller: _titleCtrl,
+                decoration: InputDecoration(
+                  labelText: l10n.tr('noteTitle'),
+                  errorText: _titleError,
+                ),
+                onChanged: (_) {
+                  if (_titleError != null) setState(() => _titleError = null);
+                },
+              ),
+              const SizedBox(height: 10),
+              DropdownButtonFormField<String?>(
+                key: ValueKey('note_exam_${_examId ?? ''}'),
+                initialValue: _examId,
+                isExpanded: true,
+                decoration: InputDecoration(labelText: l10n.tr('relatedExam')),
+                items: [
+                  DropdownMenuItem<String?>(
+                      value: null, child: Text(l10n.tr('optional'))),
+                  ...widget.exams.map((e) => DropdownMenuItem<String?>(
+                        value: e.id as String,
+                        child: Text(e.name as String,
+                            overflow: TextOverflow.ellipsis),
+                      )),
+                ],
+                onChanged: (v) => setState(() => _examId = v),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: _contentCtrl,
+                maxLines: 5,
+                decoration: InputDecoration(labelText: l10n.tr('noteContent')),
+              ),
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: Text(l10n.tr('cancel')),
+        ),
+        FilledButton(
+          onPressed: () {
+            final title = _titleCtrl.text.trim();
+            if (title.isEmpty) {
+              setState(() => _titleError = l10n.tr('titleRequired'));
+              return;
+            }
+            Navigator.pop(context, (
+              title: title,
+              content: _contentCtrl.text.trim(),
+              examId: _examId,
+            ));
+          },
+          child: Text(l10n.tr('save')),
+        ),
+      ],
+    );
+  }
+}
+
+class _TaskEditorDialog extends StatefulWidget {
+  const _TaskEditorDialog({
+    required this.l10n,
+    required this.exams,
+    required this.defaultType,
+  });
+
+  final AppLocalizations l10n;
+  final List<dynamic> exams;
+  final String defaultType;
+
+  @override
+  State<_TaskEditorDialog> createState() => _TaskEditorDialogState();
+}
+
+class _TaskEditorDialogState extends State<_TaskEditorDialog> {
+  final _titleCtrl = TextEditingController();
+  final _topicCtrl = TextEditingController();
+  final _durationCtrl = TextEditingController(text: '60');
+  late String _taskType;
+  String? _examId;
+  String? _titleError;
+  String? _durationError;
+
+  @override
+  void initState() {
+    super.initState();
+    _taskType = widget.defaultType;
+  }
+
+  @override
+  void dispose() {
+    _titleCtrl.dispose();
+    _topicCtrl.dispose();
+    _durationCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = widget.l10n;
+    return AlertDialog(
+      title: Text(l10n.tr('addTask')),
+      content: SizedBox(
+        width: ResponsiveLayout.dialogWidth(context, max: 440),
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                controller: _titleCtrl,
+                decoration: InputDecoration(
+                  labelText: l10n.tr('taskTitle'),
+                  errorText: _titleError,
+                ),
+                onChanged: (_) {
+                  if (_titleError != null) setState(() => _titleError = null);
+                },
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: _topicCtrl,
+                decoration: InputDecoration(labelText: l10n.tr('taskTopic')),
+              ),
+              const SizedBox(height: 10),
+              DropdownButtonFormField<String>(
+                key: ValueKey('task_type_$_taskType'),
+                initialValue: _taskType,
+                isExpanded: true,
+                decoration: InputDecoration(labelText: l10n.tr('taskType')),
+                items: ['daily_plan', 'goal', 'revision', 'todo']
+                    .map((t) => DropdownMenuItem(
+                          value: t,
+                          child: Text(l10n.taskTypeLabel(t)),
+                        ))
+                    .toList(),
+                onChanged: (v) => setState(() => _taskType = v ?? _taskType),
+              ),
+              const SizedBox(height: 10),
+              DropdownButtonFormField<String?>(
+                key: ValueKey('task_exam_${_examId ?? ''}'),
+                initialValue: _examId,
+                isExpanded: true,
+                decoration: InputDecoration(labelText: l10n.tr('relatedExam')),
+                items: [
+                  DropdownMenuItem<String?>(
+                      value: null, child: Text(l10n.tr('optional'))),
+                  ...widget.exams.map((e) => DropdownMenuItem<String?>(
+                        value: e.id as String,
+                        child: Text(e.name as String,
+                            overflow: TextOverflow.ellipsis),
+                      )),
+                ],
+                onChanged: (v) => setState(() => _examId = v),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: _durationCtrl,
+                keyboardType: TextInputType.number,
+                decoration: InputDecoration(
+                  labelText: l10n.tr('durationMinutes'),
+                  errorText: _durationError,
+                ),
+                onChanged: (_) {
+                  if (_durationError != null) {
+                    setState(() => _durationError = null);
+                  }
+                },
+              ),
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: Text(l10n.tr('cancel')),
+        ),
+        FilledButton(
+          onPressed: () {
+            final title = _titleCtrl.text.trim();
+            final duration = int.tryParse(_durationCtrl.text.trim());
+            final titleInvalid = title.isEmpty;
+            final durInvalid = duration == null || duration <= 0;
+            if (titleInvalid || durInvalid) {
+              setState(() {
+                _titleError = titleInvalid ? l10n.tr('titleRequired') : null;
+                _durationError = durInvalid ? l10n.tr('durationInvalid') : null;
+              });
+              return;
+            }
+            Navigator.pop(context, (
+              title: title,
+              topic: _topicCtrl.text.trim(),
+              taskType: _taskType,
+              examId: _examId,
+              durationMinutes: duration,
+            ));
+          },
+          child: Text(l10n.tr('save')),
+        ),
+      ],
+    );
   }
 }
 
@@ -581,13 +794,14 @@ class _TaskCard extends StatelessWidget {
           subtitle: Text(
             [
               l10n.taskTypeLabel(task.taskType),
+              if (task.topic.isNotEmpty) task.topic,
               ?examName,
-              '${task.durationMinutes} min',
+              '${task.durationMinutes} ${l10n.tr('unitMin')}',
             ].join(' • '),
           ),
           secondary: IconButton(
-            icon: const Icon(Icons.delete_outline_rounded,
-                color: AppColors.cancelled, size: 19),
+            icon: Icon(Icons.delete_outline_rounded,
+                color: context.pcDangerText, size: 19),
             onPressed: onDelete,
           ),
         ),

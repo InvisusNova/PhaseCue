@@ -56,11 +56,17 @@ class _CalendarScreenState extends State<CalendarScreen> {
   String _filterEventType = '';
 
   List<_ResolvedEvent> _collectEvents(
-      PhaseCueStore store, AppLocalizations l10n) {
+    PhaseCueStore store,
+    AppLocalizations l10n, {
+    required String examFilterId,
+  }) {
     final list = <_ResolvedEvent>[];
 
-    for (final exam in store.activeExams) {
-      if (_filterExamId.isNotEmpty && exam.id != _filterExamId) continue;
+    final activeExams = store.activeExams;
+    final activeById = {for (final e in activeExams) e.id: e};
+
+    for (final exam in activeExams) {
+      if (examFilterId.isNotEmpty && exam.id != examFilterId) continue;
 
       if (exam.appStartDate != null) {
         list.add(_ResolvedEvent(
@@ -100,8 +106,9 @@ class _CalendarScreenState extends State<CalendarScreen> {
 
     for (final st in store.stages) {
       if (st.stageDate == null) continue;
-      if (_filterExamId.isNotEmpty && st.examId != _filterExamId) continue;
-      final exam = store.findExamById(st.examId);
+      final exam = activeById[st.examId];
+      if (exam == null) continue;
+      if (examFilterId.isNotEmpty && st.examId != examFilterId) continue;
       final lower = st.title.toLowerCase();
       String type = 'stage';
       Color color = AppColors.eventStage;
@@ -120,19 +127,20 @@ class _CalendarScreenState extends State<CalendarScreen> {
       }
       list.add(_ResolvedEvent(
         id: 'stage_${st.id}',
-        title: '${exam?.name ?? ""} — ${st.title}',
+        title: '${exam.name} — ${st.title}',
         eventType: type,
         date: _dateOnly(st.stageDate!),
         time: st.stageTime,
         color: color,
         examId: st.examId,
-        examName: exam?.name ?? '',
+        examName: exam.name,
       ));
     }
 
     for (final ev in store.calendarEvents) {
-      if (_filterExamId.isNotEmpty && ev.examId != _filterExamId) continue;
-      final exam = ev.examId != null ? store.findExamById(ev.examId!) : null;
+      if (ev.examId != null && !activeById.containsKey(ev.examId)) continue;
+      if (examFilterId.isNotEmpty && ev.examId != examFilterId) continue;
+      final exam = ev.examId != null ? activeById[ev.examId!] : null;
       list.add(_ResolvedEvent(
         id: ev.id,
         title: ev.title,
@@ -161,7 +169,15 @@ class _CalendarScreenState extends State<CalendarScreen> {
   Widget build(BuildContext context) {
     final store = context.watch<PhaseCueStore>();
     final l10n = store.l10n;
-    final allEvents = _collectEvents(store, l10n);
+    final effectiveFilterExamId =
+        store.activeExams.any((e) => e.id == _filterExamId)
+            ? _filterExamId
+            : '';
+    final allEvents = _collectEvents(
+      store,
+      l10n,
+      examFilterId: effectiveFilterExamId,
+    );
 
     final eventsByDay = <DateTime, List<_ResolvedEvent>>{};
     for (final ev in allEvents) {
@@ -329,7 +345,13 @@ class _CalendarScreenState extends State<CalendarScreen> {
                       return ChoiceChip(
                         label: Text(pair.$2),
                         selected: _viewMode == pair.$1,
-                        onSelected: (_) => setState(() => _viewMode = pair.$1),
+                        onSelected: (_) => setState(() {
+                          _viewMode = pair.$1;
+                          if (_viewMode == 'monthly' || _viewMode == 'weekly') {
+                            _focusedMonth = DateTime(
+                                _selectedDate.year, _selectedDate.month);
+                          }
+                        }),
                       );
                     }).toList(),
                   ),
@@ -346,7 +368,8 @@ class _CalendarScreenState extends State<CalendarScreen> {
                 breakpoint: 460,
                 spacing: 10,
                 first: DropdownButtonFormField<String>(
-                  initialValue: _filterExamId,
+                  key: ValueKey('cal_exam_filter_$effectiveFilterExamId'),
+                  initialValue: effectiveFilterExamId,
                   isExpanded: true,
                   decoration: InputDecoration(
                     labelText: l10n.tr('relatedExam'),
@@ -355,7 +378,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
                   ),
                   items: [
                     DropdownMenuItem(value: '', child: Text(l10n.tr('all'))),
-                    ...store.exams.map((e) => DropdownMenuItem(
+                    ...store.activeExams.map((e) => DropdownMenuItem(
                           value: e.id,
                           child: Text(e.name, overflow: TextOverflow.ellipsis),
                         )),
@@ -605,9 +628,14 @@ class _CalendarScreenState extends State<CalendarScreen> {
       ),
       trailing: ev.customEvent != null
           ? IconButton(
-              icon: const Icon(Icons.delete_outline_rounded,
-                  color: AppColors.cancelled, size: 19),
-              onPressed: () => store.deleteCalendarEvent(ev.customEvent!.id),
+              icon: Icon(Icons.delete_outline_rounded,
+                  color: context.pcDangerText, size: 19),
+              onPressed: () => _confirmDeleteEvent(
+                context,
+                store,
+                ev.customEvent!.id,
+                l10n,
+              ),
             )
           : (ev.examId != null
               ? const Icon(Icons.chevron_right_rounded)
@@ -616,122 +644,66 @@ class _CalendarScreenState extends State<CalendarScreen> {
     );
   }
 
+  Future<void> _confirmDeleteEvent(
+    BuildContext context,
+    PhaseCueStore store,
+    String id,
+    AppLocalizations l10n,
+  ) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(l10n.tr('deleteConfirmTitle')),
+        content: Text(l10n.tr('deleteConfirmGeneric')),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: Text(l10n.tr('cancel')),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: AppColors.cancelled),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: Text(l10n.tr('delete')),
+          ),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    try {
+      await store.deleteCalendarEvent(id);
+    } catch (_) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(l10n.tr('errorGeneric'))),
+        );
+      }
+    }
+  }
+
   Future<void> _addCustomEventDialog(
     BuildContext context,
     PhaseCueStore store,
     AppLocalizations l10n,
   ) async {
-    final titleCtrl = TextEditingController();
-    final timeCtrl = TextEditingController();
-    final notesCtrl = TextEditingController();
-    DateTime date = _selectedDate;
-    String? examId;
-    String eventType = 'custom';
-
-    final ok = await showDialog<bool>(
+    final event = await showDialog<CalendarEvent>(
       context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDlg) => AlertDialog(
-          title: Text(l10n.tr('addCustomEvent')),
-          content: SizedBox(
-            width: ResponsiveLayout.dialogWidth(ctx, max: 460),
-            child: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  TextField(
-                    controller: titleCtrl,
-                    decoration: InputDecoration(labelText: l10n.tr('eventTitle')),
-                  ),
-                  const SizedBox(height: 10),
-                  DropdownButtonFormField<String>(
-                    initialValue: eventType,
-                    isExpanded: true,
-                    decoration: InputDecoration(labelText: l10n.tr('eventType')),
-                    items: [
-                      'exam',
-                      'application',
-                      'admitCard',
-                      'result',
-                      'stage',
-                      'custom'
-                    ]
-                        .map((t) => DropdownMenuItem(
-                              value: t,
-                              child: Text(l10n.eventTypeLabel(t)),
-                            ))
-                        .toList(),
-                    onChanged: (v) => setDlg(() => eventType = v ?? 'custom'),
-                  ),
-                  const SizedBox(height: 10),
-                  DropdownButtonFormField<String?>(
-                    initialValue: examId,
-                    isExpanded: true,
-                    decoration: InputDecoration(labelText: l10n.tr('relatedExam')),
-                    items: [
-                      DropdownMenuItem<String?>(
-                          value: null, child: Text(l10n.tr('optional'))),
-                      ...store.exams.map((e) => DropdownMenuItem<String?>(
-                            value: e.id,
-                            child: Text(e.name, overflow: TextOverflow.ellipsis),
-                          )),
-                    ],
-                    onChanged: (v) => setDlg(() => examId = v),
-                  ),
-                  ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: Text(l10n.tr('pickDate')),
-                    subtitle: Text(DateFormatter.formatDate(date, l10n)),
-                    trailing: const Icon(Icons.calendar_month_rounded),
-                    onTap: () async {
-                      final picked = await showDatePicker(
-                        context: ctx,
-                        initialDate: date,
-                        firstDate: DateTime(2015),
-                        lastDate: DateTime(2040),
-                      );
-                      if (picked != null) setDlg(() => date = picked);
-                    },
-                  ),
-                  TextField(
-                    controller: timeCtrl,
-                    decoration: InputDecoration(labelText: l10n.tr('examTime')),
-                  ),
-                  const SizedBox(height: 8),
-                  TextField(
-                    controller: notesCtrl,
-                    decoration:
-                        InputDecoration(labelText: l10n.tr('personalNotes')),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: Text(l10n.tr('cancel')),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(ctx, true),
-              child: Text(l10n.tr('save')),
-            ),
-          ],
-        ),
+      builder: (_) => _AddCalendarEventDialog(
+        l10n: l10n,
+        exams: store.activeExams,
+        initialDate: _selectedDate,
+        uuid: _uuid,
+        colorForEventType: _colorForEventType,
       ),
     );
-    if (ok == true && titleCtrl.text.trim().isNotEmpty) {
-      await store.saveCalendarEvent(CalendarEvent(
-        id: _uuid.v4(),
-        examId: examId,
-        title: titleCtrl.text.trim(),
-        eventType: eventType,
-        eventDate: date,
-        eventTime: timeCtrl.text.trim(),
-        colorHex: AppColors.toHex(_colorForEventType(eventType)),
-        notes: notesCtrl.text.trim(),
-        createdAt: DateTime.now(),
-      ));
+    if (event == null) return;
+    try {
+      await store.saveCalendarEvent(event);
+    } catch (_) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(l10n.tr('errorGeneric'))),
+        );
+      }
     }
   }
 
@@ -750,6 +722,172 @@ class _CalendarScreenState extends State<CalendarScreen> {
       default:
         return AppColors.eventCustom;
     }
+  }
+}
+
+class _AddCalendarEventDialog extends StatefulWidget {
+  const _AddCalendarEventDialog({
+    required this.l10n,
+    required this.exams,
+    required this.initialDate,
+    required this.uuid,
+    required this.colorForEventType,
+  });
+
+  final AppLocalizations l10n;
+  final List<dynamic> exams;
+  final DateTime initialDate;
+  final Uuid uuid;
+  final Color Function(String) colorForEventType;
+
+  @override
+  State<_AddCalendarEventDialog> createState() =>
+      _AddCalendarEventDialogState();
+}
+
+class _AddCalendarEventDialogState extends State<_AddCalendarEventDialog> {
+  final _titleCtrl = TextEditingController();
+  final _timeCtrl = TextEditingController();
+  final _notesCtrl = TextEditingController();
+  late DateTime _date;
+  String? _examId;
+  String _eventType = 'custom';
+  String? _titleError;
+
+  @override
+  void initState() {
+    super.initState();
+    _date = widget.initialDate;
+  }
+
+  @override
+  void dispose() {
+    _titleCtrl.dispose();
+    _timeCtrl.dispose();
+    _notesCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = widget.l10n;
+    return AlertDialog(
+      title: Text(l10n.tr('addCustomEvent')),
+      content: SizedBox(
+        width: ResponsiveLayout.dialogWidth(context, max: 460),
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                controller: _titleCtrl,
+                decoration: InputDecoration(
+                  labelText: l10n.tr('eventTitle'),
+                  errorText: _titleError,
+                ),
+                onChanged: (_) {
+                  if (_titleError != null) setState(() => _titleError = null);
+                },
+              ),
+              const SizedBox(height: 10),
+              DropdownButtonFormField<String>(
+                key: ValueKey('cal_evt_type_$_eventType'),
+                initialValue: _eventType,
+                isExpanded: true,
+                decoration: InputDecoration(labelText: l10n.tr('eventType')),
+                items: [
+                  'exam',
+                  'application',
+                  'admitCard',
+                  'result',
+                  'stage',
+                  'custom',
+                ]
+                    .map((t) => DropdownMenuItem(
+                          value: t,
+                          child: Text(l10n.eventTypeLabel(t)),
+                        ))
+                    .toList(),
+                onChanged: (v) => setState(() => _eventType = v ?? 'custom'),
+              ),
+              const SizedBox(height: 10),
+              DropdownButtonFormField<String?>(
+                key: ValueKey('cal_evt_exam_${_examId ?? ''}'),
+                initialValue: _examId,
+                isExpanded: true,
+                decoration: InputDecoration(labelText: l10n.tr('relatedExam')),
+                items: [
+                  DropdownMenuItem<String?>(
+                      value: null, child: Text(l10n.tr('optional'))),
+                  ...widget.exams.map((e) => DropdownMenuItem<String?>(
+                        value: e.id as String,
+                        child: Text(e.name as String,
+                            overflow: TextOverflow.ellipsis),
+                      )),
+                ],
+                onChanged: (v) => setState(() => _examId = v),
+              ),
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                title: Text(l10n.tr('pickDate')),
+                subtitle: Text(DateFormatter.formatDate(_date, l10n)),
+                trailing: const Icon(Icons.calendar_month_rounded),
+                onTap: () async {
+                  final picked = await showDatePicker(
+                    context: context,
+                    initialDate: _date,
+                    firstDate: DateTime(2015),
+                    lastDate: DateTime(2040),
+                  );
+                  if (picked != null && mounted) {
+                    setState(() => _date = picked);
+                  }
+                },
+              ),
+              TextField(
+                controller: _timeCtrl,
+                decoration: InputDecoration(labelText: l10n.tr('examTime')),
+              ),
+              const SizedBox(height: 8),
+              TextField(
+                controller: _notesCtrl,
+                decoration: InputDecoration(labelText: l10n.tr('personalNotes')),
+              ),
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: Text(l10n.tr('cancel')),
+        ),
+        FilledButton(
+          onPressed: () {
+            final title = _titleCtrl.text.trim();
+            if (title.isEmpty) {
+              setState(() => _titleError = l10n.tr('titleRequired'));
+              return;
+            }
+            Navigator.pop(
+              context,
+              CalendarEvent(
+                id: widget.uuid.v4(),
+                examId: _examId,
+                title: title,
+                eventType: _eventType,
+                eventDate: _date,
+                eventTime: _timeCtrl.text.trim(),
+                colorHex: AppColors.toHex(widget.colorForEventType(_eventType)),
+                notes: _notesCtrl.text.trim(),
+                createdAt: DateTime.now(),
+              ),
+            );
+          },
+          child: Text(l10n.tr('save')),
+        ),
+      ],
+    );
   }
 }
 

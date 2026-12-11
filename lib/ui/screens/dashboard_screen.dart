@@ -8,6 +8,7 @@ import '../../core/utils/countdown_engine.dart';
 import '../../core/utils/date_formatter.dart';
 import '../../core/utils/responsive_layout.dart';
 import '../../data/models/exam.dart';
+import '../../data/models/exam_stage.dart';
 import '../../state/phasecue_store.dart';
 import '../widgets/countdown_display.dart';
 import '../widgets/empty_state_card.dart';
@@ -231,6 +232,8 @@ class DashboardScreen extends StatelessWidget {
                             _NextExamHeroCard(
                               exam: nextExam,
                               l10n: l10n,
+                              countdownFormat:
+                                  store.settings.defaultCountdownFormat,
                               onTap: () => onOpenExamDetail(nextExam),
                             ),
                             const SizedBox(height: 16),
@@ -318,6 +321,8 @@ class DashboardScreen extends StatelessWidget {
                             _NextExamHeroCard(
                               exam: nextExam,
                               l10n: l10n,
+                              countdownFormat:
+                                  store.settings.defaultCountdownFormat,
                               onTap: () => onOpenExamDetail(nextExam),
                             ),
                             const SizedBox(height: 16),
@@ -371,6 +376,7 @@ class DashboardScreen extends StatelessWidget {
                   _NextExamHeroCard(
                     exam: nextExam,
                     l10n: l10n,
+                    countdownFormat: store.settings.defaultCountdownFormat,
                     onTap: () => onOpenExamDetail(nextExam),
                   ),
                   const SizedBox(height: 16),
@@ -422,7 +428,7 @@ class DashboardScreen extends StatelessWidget {
   void _showHowItWorksDialog(BuildContext context, AppLocalizations l10n) {
     showDialog<void>(
       context: context,
-      builder: (_) => AlertDialog(
+      builder: (ctx) => AlertDialog(
         title: Row(
           children: [
             const PhaseCueLogo(size: 28, showText: false),
@@ -433,7 +439,7 @@ class DashboardScreen extends StatelessWidget {
         content: SingleChildScrollView(child: Text(l10n.tr('howItWorksBody'))),
         actions: [
           TextButton(
-            onPressed: () => Navigator.pop(context),
+            onPressed: () => Navigator.pop(ctx),
             child: Text(l10n.tr('close')),
           ),
         ],
@@ -449,28 +455,30 @@ class _OfflineBadgePill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final successFg = context.pcSuccessText;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
       decoration: BoxDecoration(
-        color: AppColors.confirmed.withValues(alpha: 0.16),
+        color: AppColors.confirmed.withValues(alpha: context.isDark ? 0.16 : 0.12),
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: AppColors.confirmed.withValues(alpha: 0.5)),
+        border: Border.all(
+          color: AppColors.confirmed.withValues(alpha: context.isDark ? 0.5 : 0.45),
+        ),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const Icon(Icons.offline_bolt_rounded,
-              size: 13, color: AppColors.confirmed),
+          Icon(Icons.offline_bolt_rounded, size: 13, color: successFg),
           const SizedBox(width: 5),
           Flexible(
             child: Text(
               l10n.tr('offlineModeBadge'),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 11,
                 fontWeight: FontWeight.w700,
-                color: AppColors.confirmed,
+                color: successFg,
               ),
             ),
           ),
@@ -484,11 +492,13 @@ class _NextExamHeroCard extends StatelessWidget {
   const _NextExamHeroCard({
     required this.exam,
     required this.l10n,
+    required this.countdownFormat,
     required this.onTap,
   });
 
   final Exam exam;
   final AppLocalizations l10n;
+  final String countdownFormat;
   final VoidCallback onTap;
 
   @override
@@ -534,6 +544,7 @@ class _NextExamHeroCard extends StatelessWidget {
               LiveCountdownRing(
                 targetDate: exam.examDate,
                 l10n: l10n,
+                format: countdownFormat,
                 subtitle: exam.organization,
               ),
             ],
@@ -666,8 +677,8 @@ class _PreparationProgressCard extends StatelessWidget {
                       value: progress,
                       strokeWidth: 7,
                       backgroundColor: context.pcElevated,
-                      valueColor: const AlwaysStoppedAnimation<Color>(
-                        AppColors.electricViolet,
+                      valueColor: AlwaysStoppedAnimation<Color>(
+                        context.pcPrimary,
                       ),
                     ),
                     Center(
@@ -724,7 +735,7 @@ class _NextStageAndDeadlinesRow extends StatelessWidget {
 
   final AppLocalizations l10n;
   final List<Exam> deadlines;
-  final dynamic nextStage;
+  final ExamStage? nextStage;
   final Exam? Function(String id) findExam;
   final void Function(Exam exam) onTapExam;
   final bool vertical;
@@ -796,30 +807,34 @@ class _NextStageAndDeadlinesRow extends StatelessWidget {
               style: Theme.of(context).textTheme.titleMedium,
             ),
             const SizedBox(height: 10),
-            if (nextStage == null)
+            if (nextStage == null || nextStage!.stageDate == null)
               Text(
                 l10n.tr('noUpcomingStages'),
                 style: Theme.of(context).textTheme.bodySmall,
               )
             else
               Builder(builder: (_) {
-                final ex = findExam(nextStage.examId);
-                final days = CountdownBreakdown.compute(nextStage.stageDate)
+                final stage = nextStage!;
+                final stageDate = stage.stageDate!;
+                final ex = findExam(stage.examId);
+                final days = CountdownBreakdown.compute(stageDate)
                     .calendarDaysRemaining;
                 return ListTile(
                   dense: true,
                   contentPadding: EdgeInsets.zero,
-                  leading: const Icon(
+                  leading: Icon(
                     Icons.flag_circle_rounded,
-                    color: AppColors.electricViolet,
+                    color: context.pcPrimary,
                   ),
                   title: Text(
-                    nextStage.title,
+                    stage.title,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),
                   subtitle: Text(
-                    '${ex?.name ?? ""} • ${DateFormatter.formatDate(nextStage.stageDate, l10n)}',
+                    ex == null
+                        ? DateFormatter.formatDate(stageDate, l10n)
+                        : '${ex.name} • ${DateFormatter.formatDate(stageDate, l10n)}',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),

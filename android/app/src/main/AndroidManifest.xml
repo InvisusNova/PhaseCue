@@ -9,8 +9,10 @@
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM"/>
 
     <application
-        android:label="PhaseCue"
+        android:label="@string/app_name"
         android:name="${applicationName}"
+        android:allowBackup="false"
+        android:fullBackupContent="false"
         android:icon="@mipmap/ic_launcher">
         <activity
             android:name=".MainActivity"
@@ -28,6 +30,12 @@
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="phasecue" />
             </intent-filter>
         </activity>
 
@@ -53,7 +61,7 @@
         <receiver
             android:name=".PhaseCueTop5WidgetProvider"
             android:exported="true"
-            android:label="PhaseCue Top 5 Upcoming Exams">
+            android:label="@string/widget_top5_label">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
@@ -65,7 +73,7 @@
         <receiver
             android:name=".PhaseCueCountdownWidgetProvider"
             android:exported="true"
-            android:label="PhaseCue Exam Countdown">
+            android:label="@string/widget_countdown_label">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
@@ -77,7 +85,7 @@
         <receiver
             android:name=".PhaseCueCalendarWidgetProvider"
             android:exported="true"
-            android:label="PhaseCue Calendar Summary">
+            android:label="@string/widget_calendar_label">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
@@ -89,7 +97,7 @@
         <receiver
             android:name=".PhaseCueProgressWidgetProvider"
             android:exported="true"
-            android:label="PhaseCue Stage Progress">
+            android:label="@string/widget_progress_label">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>

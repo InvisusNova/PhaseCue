@@ -143,24 +143,22 @@ class SettingsScreen extends StatelessWidget {
       child: Column(
         children: [
           ListTile(
-            leading: const Icon(Icons.widgets_outlined,
-                color: AppColors.electricViolet),
+            leading: Icon(Icons.widgets_outlined, color: context.pcPrimary),
             title: Text(l10n.tr('navWidgets')),
             trailing: const Icon(Icons.chevron_right_rounded),
             onTap: () => onNavigate(AppSection.widgets),
           ),
           const Divider(height: 1),
           ListTile(
-            leading: const Icon(Icons.notifications_none_rounded,
-                color: AppColors.gold),
+            leading:
+                Icon(Icons.notifications_none_rounded, color: context.pcGoldText),
             title: Text(l10n.tr('navReminders')),
             trailing: const Icon(Icons.chevron_right_rounded),
             onTap: () => onNavigate(AppSection.reminders),
           ),
           const Divider(height: 1),
           ListTile(
-            leading: const Icon(Icons.backup_outlined,
-                color: AppColors.confirmed),
+            leading: Icon(Icons.backup_outlined, color: context.pcSuccessText),
             title: Text(l10n.tr('navBackupRestore')),
             trailing: const Icon(Icons.chevron_right_rounded),
             onTap: () => onNavigate(AppSection.backupRestore),
@@ -171,26 +169,34 @@ class SettingsScreen extends StatelessWidget {
               store.isDemoMode
                   ? Icons.stop_circle_outlined
                   : Icons.play_circle_outline_rounded,
-              color: AppColors.lavender,
+              color: context.pcAccentText,
             ),
             title: Text(store.isDemoMode
                 ? l10n.tr('exitDemoMode')
                 : l10n.tr('tryDemoMode')),
-            onTap: () {
-              if (store.isDemoMode) {
-                store.exitDemoMode();
-              } else {
-                store.enterDemoMode();
+            onTap: () async {
+              try {
+                if (store.isDemoMode) {
+                  await store.exitDemoMode();
+                } else {
+                  await store.enterDemoMode();
+                }
+              } catch (_) {
+                if (context.mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(content: Text(l10n.tr('errorGeneric'))),
+                  );
+                }
               }
             },
           ),
           const Divider(height: 1),
           ListTile(
-            leading: const Icon(Icons.delete_forever_outlined,
-                color: AppColors.cancelled),
+            leading: Icon(Icons.delete_forever_outlined,
+                color: context.pcDangerText),
             title: Text(
               l10n.tr('clearAllData'),
-              style: const TextStyle(color: AppColors.cancelled),
+              style: TextStyle(color: context.pcDangerText),
             ),
             onTap: () async {
               final ok = await showDialog<bool>(
@@ -213,7 +219,20 @@ class SettingsScreen extends StatelessWidget {
                 ),
               );
               if (ok == true) {
-                await store.clearAllLocalData();
+                try {
+                  await store.clearAllLocalData();
+                  if (context.mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(content: Text(l10n.tr('dataCleared'))),
+                    );
+                  }
+                } catch (_) {
+                  if (context.mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(content: Text(l10n.tr('errorGeneric'))),
+                    );
+                  }
+                }
               }
             },
           ),
@@ -242,8 +261,8 @@ class SettingsScreen extends StatelessWidget {
           const SizedBox(height: 6),
           Text(
             l10n.tr('offlineOwnerNote'),
-            style: const TextStyle(
-              color: AppColors.confirmed,
+            style: TextStyle(
+              color: context.pcSuccessText,
               fontWeight: FontWeight.w700,
               fontSize: 12.5,
             ),

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/l10n/app_localizations.dart';
@@ -36,6 +37,8 @@ class _AppShellState extends State<AppShell> {
   bool _sidebarCollapsed = false;
   String _examsFilter = 'all';
   PhaseCueStore? _listenedStore;
+  bool _pendingNavScheduled = false;
+  final Set<String> _openExamRouteIds = <String>{};
 
   @override
   void initState() {
@@ -50,61 +53,113 @@ class _AppShellState extends State<AppShell> {
     super.didChangeDependencies();
     final store = context.read<PhaseCueStore>();
     if (!identical(_listenedStore, store)) {
-      _listenedStore?.removeListener(_consumePendingNavigation);
+      _listenedStore?.removeListener(_schedulePendingNavigation);
       _listenedStore = store;
-      _listenedStore!.addListener(_consumePendingNavigation);
+      _listenedStore!.addListener(_schedulePendingNavigation);
     }
   }
 
   @override
   void dispose() {
-    _listenedStore?.removeListener(_consumePendingNavigation);
+    _listenedStore?.removeListener(_schedulePendingNavigation);
     super.dispose();
+  }
+
+  void _schedulePendingNavigation() {
+    if (!mounted) return;
+    final store = _listenedStore ?? context.read<PhaseCueStore>();
+    if (store.isLoading) return;
+    if (store.pendingExamId == null && store.pendingSection == null) return;
+    final phase = SchedulerBinding.instance.schedulerPhase;
+    if (phase == SchedulerPhase.idle) {
+      _consumePendingNavigation();
+      return;
+    }
+    if (_pendingNavScheduled) return;
+    _pendingNavScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _pendingNavScheduled = false;
+      _consumePendingNavigation();
+    });
+    SchedulerBinding.instance.ensureVisualUpdate();
   }
 
   void _consumePendingNavigation() {
     if (!mounted) return;
     final store = _listenedStore ?? context.read<PhaseCueStore>();
+    if (store.isLoading) return;
     if (store.pendingExamId == null && store.pendingSection == null) return;
 
+    final sectionKey = store.consumePendingSection();
     final examId = store.consumePendingExamId();
+
+    if (sectionKey != null) {
+      final target = _sectionForKey(sectionKey);
+      if (target != null) {
+        _navigate(target);
+      }
+    }
     if (examId != null && store.findExamById(examId) != null) {
       _openExamById(context, examId);
-      return;
     }
-    final sectionKey = store.consumePendingSection();
-    if (sectionKey == 'calendar') {
-      _navigate(AppSection.calendar);
-    } else if (sectionKey == 'myExams') {
-      _navigate(AppSection.myExams);
-    } else if (sectionKey == 'reminders') {
-      _navigate(AppSection.reminders);
+  }
+
+  AppSection? _sectionForKey(String key) {
+    switch (key) {
+      case 'dashboard':
+        return AppSection.dashboard;
+      case 'myExams':
+      case 'exams':
+        return AppSection.myExams;
+      case 'addExam':
+        return AppSection.addExam;
+      case 'calendar':
+        return AppSection.calendar;
+      case 'reminders':
+        return AppSection.reminders;
+      case 'documents':
+        return AppSection.documents;
+      case 'notesPlanner':
+      case 'notes':
+        return AppSection.notesPlanner;
+      case 'resultsAnalytics':
+      case 'analytics':
+        return AppSection.resultsAnalytics;
+      case 'backupRestore':
+      case 'backup':
+        return AppSection.backupRestore;
+      case 'widgets':
+        return AppSection.widgets;
+      case 'settings':
+        return AppSection.settings;
+      default:
+        return null;
     }
   }
 
   void _navigate(AppSection target) {
     setState(() {
       _moreHubActive = false;
+      _examsFilter = 'all';
       _section = target;
     });
   }
 
   void _openExamDetail(BuildContext context, Exam exam) {
-    Navigator.push(
-      context,
-      MaterialPageRoute<void>(
-        builder: (_) => ExamDetailScreen(examId: exam.id),
-      ),
-    );
+    _openExamById(context, exam.id);
   }
 
   void _openExamById(BuildContext context, String examId) {
+    if (_openExamRouteIds.contains(examId)) return;
+    _openExamRouteIds.add(examId);
     Navigator.push(
       context,
       MaterialPageRoute<void>(
         builder: (_) => ExamDetailScreen(examId: examId),
       ),
-    );
+    ).whenComplete(() {
+      _openExamRouteIds.remove(examId);
+    });
   }
 
   void _openAddExamModal(BuildContext context) {
@@ -122,6 +177,7 @@ class _AppShellState extends State<AppShell> {
       isScrollControlled: true,
       builder: (_) => GlobalSearchSheet(
         onOpenExam: (id) => _openExamById(context, id),
+        onOpenNotes: () => _navigate(AppSection.notesPlanner),
       ),
     );
   }
@@ -179,11 +235,20 @@ class _AppShellState extends State<AppShell> {
     final width = MediaQuery.sizeOf(context).width;
     final isDesktop = width >= 1024;
     final isTabletOrLandscapeRail = width >= 600 && width < 1024;
+    final isCompactMobile = !isDesktop && !isTabletOrLandscapeRail;
     final smallPhone = width < 380;
+
+    if (!isCompactMobile && _moreHubActive) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _moreHubActive) {
+          setState(() => _moreHubActive = false);
+        }
+      });
+    }
 
     final body = store.isLoading
         ? const Center(child: CircularProgressIndicator())
-        : _buildBody(context, store);
+        : _buildBody(context, store, isCompactMobile: isCompactMobile);
 
     if (isDesktop || isTabletOrLandscapeRail) {
       return Scaffold(
@@ -199,6 +264,7 @@ class _AppShellState extends State<AppShell> {
                       _DesktopSidebar(
                         collapsed: _sidebarCollapsed,
                         current: _section,
+                        l10n: l10n,
                         navItems: _allNavItems(l10n),
                         onToggleCollapse: () => setState(
                             () => _sidebarCollapsed = !_sidebarCollapsed),
@@ -237,7 +303,22 @@ class _AppShellState extends State<AppShell> {
 
     // Mobile Bottom-Nav Shell (<600dp)
     final mobileIndex = _mobileNavIndex();
-    return Scaffold(
+    final canPopShell = !_moreHubActive && _section == AppSection.dashboard;
+    return PopScope(
+      canPop: canPopShell,
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop) return;
+        if (_moreHubActive) {
+          setState(() => _moreHubActive = false);
+        } else if (_section != AppSection.dashboard) {
+          if (_isPrimaryMobileTab()) {
+            _navigate(AppSection.dashboard);
+          } else {
+            setState(() => _moreHubActive = true);
+          }
+        }
+      },
+      child: Scaffold(
       appBar: AppBar(
         titleSpacing: smallPhone ? 10 : 16,
         title: _moreHubActive || _section != AppSection.dashboard
@@ -299,7 +380,7 @@ class _AppShellState extends State<AppShell> {
               labelPadding: EdgeInsets.symmetric(
                   horizontal: smallPhone ? 4 : 6, vertical: 0),
               label: Text(
-                l10n.isHindi ? 'EN' : 'हि',
+                l10n.tr('switchLocaleShort'),
                 style: const TextStyle(
                     fontWeight: FontWeight.w800, fontSize: 11.5),
               ),
@@ -323,12 +404,11 @@ class _AppShellState extends State<AppShell> {
           if (idx == 0) {
             _navigate(AppSection.dashboard);
           } else if (idx == 1) {
-            setState(() {
-              _examsFilter = 'all';
-              _moreHubActive = false;
-              _section = AppSection.myExams;
-            });
+            _navigate(AppSection.myExams);
           } else if (idx == 2) {
+            if (_section == AppSection.addExam && !_moreHubActive) {
+              return;
+            }
             _openAddExamModal(context);
           } else if (idx == 3) {
             _navigate(AppSection.calendar);
@@ -336,6 +416,7 @@ class _AppShellState extends State<AppShell> {
             setState(() => _moreHubActive = true);
           }
         },
+      ),
       ),
     );
   }
@@ -363,8 +444,12 @@ class _AppShellState extends State<AppShell> {
     }
   }
 
-  Widget _buildBody(BuildContext context, PhaseCueStore store) {
-    if (_moreHubActive) {
+  Widget _buildBody(
+    BuildContext context,
+    PhaseCueStore store, {
+    required bool isCompactMobile,
+  }) {
+    if (_moreHubActive && isCompactMobile) {
       return MoreHubScreen(onNavigate: _navigate);
     }
 
@@ -602,6 +687,7 @@ class _DesktopSidebar extends StatelessWidget {
   const _DesktopSidebar({
     required this.collapsed,
     required this.current,
+    required this.l10n,
     required this.navItems,
     required this.onToggleCollapse,
     required this.onSelect,
@@ -609,6 +695,7 @@ class _DesktopSidebar extends StatelessWidget {
 
   final bool collapsed;
   final AppSection current;
+  final AppLocalizations l10n;
   final List<(AppSection, IconData, String)> navItems;
   final VoidCallback onToggleCollapse;
   final void Function(AppSection section) onSelect;
@@ -634,7 +721,9 @@ class _DesktopSidebar extends StatelessWidget {
                   const PhaseCueLogo(size: 30, showText: false),
                 IconButton(
                   key: const ValueKey<String>('sidebar_toggle_btn'),
-                  tooltip: collapsed ? 'Expand' : 'Collapse',
+                  tooltip: collapsed
+                      ? l10n.tr('expandSidebar')
+                      : l10n.tr('collapseSidebar'),
                   icon: Icon(
                     collapsed
                         ? Icons.chevron_right_rounded
@@ -740,8 +829,8 @@ class _AdaptiveTopBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final hPad = ResponsiveLayout.horizontalPadding(context);
     return Container(
-      height: 60,
-      padding: EdgeInsets.symmetric(horizontal: hPad),
+      constraints: const BoxConstraints(minHeight: 60),
+      padding: EdgeInsets.symmetric(horizontal: hPad, vertical: 6),
       decoration: BoxDecoration(
         color: context.pcSurface.withValues(alpha: 0.72),
         border: Border(bottom: BorderSide(color: context.pcBorder)),
@@ -801,15 +890,33 @@ class _AdaptiveTopBar extends StatelessWidget {
               ),
             ),
           const SizedBox(width: 8),
-          IconButton(
-            tooltip: l10n.tr('navReminders'),
-            icon: const Icon(Icons.notifications_none_rounded),
-            onPressed: onBell,
+          Stack(
+            alignment: Alignment.center,
+            children: [
+              IconButton(
+                tooltip: l10n.tr('navReminders'),
+                icon: const Icon(Icons.notifications_none_rounded),
+                onPressed: onBell,
+              ),
+              if (store.todaysReminders.isNotEmpty)
+                Positioned(
+                  right: 8,
+                  top: 8,
+                  child: Container(
+                    width: 8,
+                    height: 8,
+                    decoration: const BoxDecoration(
+                      color: AppColors.gold,
+                      shape: BoxShape.circle,
+                    ),
+                  ),
+                ),
+            ],
           ),
           const SizedBox(width: 4),
           ActionChip(
             label: Text(
-              l10n.isHindi ? 'English' : 'हिन्दी',
+              l10n.tr('switchLocaleLabel'),
               style:
                   const TextStyle(fontWeight: FontWeight.w700, fontSize: 12),
             ),
@@ -853,9 +960,11 @@ class _MobileBottomNav extends StatelessWidget {
       ),
       child: SafeArea(
         top: false,
-        child: SizedBox(
-          height: compact ? 60 : 66,
-          child: Row(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(minHeight: compact ? 58 : 64),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 4),
+            child: Row(
             children: [
               _NavItem(
                 icon: Icons.home_rounded,
@@ -873,6 +982,7 @@ class _MobileBottomNav extends StatelessWidget {
               ),
               Expanded(
                 child: Center(
+                  heightFactor: 1.0,
                   child: InkWell(
                     onTap: () => onTap(2),
                     borderRadius: BorderRadius.circular(24),
@@ -915,6 +1025,7 @@ class _MobileBottomNav extends StatelessWidget {
               ),
             ],
           ),
+          ),
         ),
       ),
     );
@@ -938,11 +1049,12 @@ class _NavItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = selected ? AppColors.electricViolet : context.pcTextSecondary;
+    final color = selected ? context.pcPrimary : context.pcTextSecondary;
     return Expanded(
       child: InkWell(
         onTap: onTap,
         child: Column(
+          mainAxisSize: MainAxisSize.min,
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             Icon(icon, size: compact ? 20 : 22, color: color),

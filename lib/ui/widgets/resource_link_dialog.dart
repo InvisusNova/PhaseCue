@@ -84,7 +84,19 @@ class _ResourceLinkDialogState extends State<_ResourceLinkDialog> {
   Widget build(BuildContext context) {
     final store = context.watch<PhaseCueStore>();
     final l10n = store.l10n;
-    final stages = store.stagesForExam(_examId);
+    final exams = store.exams;
+    final effectiveExamId = exams.any((e) => e.id == _examId)
+        ? _examId
+        : (exams.isNotEmpty ? exams.first.id : '');
+    final stages = effectiveExamId.isNotEmpty
+        ? store.stagesForExam(effectiveExamId)
+        : const [];
+    final effectiveStageId =
+        stages.any((s) => s.id == _stageId) ? _stageId : null;
+    final effectiveResourceType =
+        ExamConstants.resourceTypes.contains(_resourceType)
+            ? _resourceType
+            : ExamConstants.resourceTypes.first;
 
     return AlertDialog(
       title: Text(
@@ -112,7 +124,7 @@ class _ResourceLinkDialogState extends State<_ResourceLinkDialog> {
                 ),
                 const SizedBox(height: 10),
                 DropdownButtonFormField<String>(
-                  initialValue: _resourceType,
+                  initialValue: effectiveResourceType,
                   isExpanded: true,
                   decoration:
                       InputDecoration(labelText: l10n.tr('resourceType')),
@@ -123,7 +135,7 @@ class _ResourceLinkDialogState extends State<_ResourceLinkDialog> {
                           ))
                       .toList(),
                   onChanged: (v) =>
-                      setState(() => _resourceType = v ?? _resourceType),
+                      setState(() => _resourceType = v ?? effectiveResourceType),
                 ),
                 const SizedBox(height: 10),
                 TextFormField(
@@ -135,9 +147,11 @@ class _ResourceLinkDialogState extends State<_ResourceLinkDialog> {
                   ),
                   onChanged: (v) {
                     final r = UrlValidator.validate(v);
-                    if (r.isValid) {
-                      setState(() => _detectedProvider = r.provider);
-                    }
+                    setState(() {
+                      _detectedProvider = r.isValid
+                          ? r.provider
+                          : ResourceProvider.otherHttps;
+                    });
                   },
                   validator: (v) {
                     final r = UrlValidator.validate(v ?? '');
@@ -155,32 +169,34 @@ class _ResourceLinkDialogState extends State<_ResourceLinkDialog> {
                     ),
                   ),
                 const SizedBox(height: 10),
-                DropdownButtonFormField<String>(
-                  initialValue: _examId,
-                  isExpanded: true,
-                  decoration:
-                      InputDecoration(labelText: l10n.tr('relatedExam')),
-                  items: store.exams
-                      .map((ex) => DropdownMenuItem(
-                            value: ex.id,
-                            child: Text(ex.name,
-                                overflow: TextOverflow.ellipsis),
-                          ))
-                      .toList(),
-                  onChanged: (v) {
-                    if (v != null) {
-                      setState(() {
-                        _examId = v;
-                        _stageId = null;
-                      });
-                    }
-                  },
-                ),
-                const SizedBox(height: 10),
+                if (exams.isNotEmpty) ...[
+                  DropdownButtonFormField<String>(
+                    key: ValueKey('res_exam_$effectiveExamId'),
+                    initialValue: effectiveExamId,
+                    isExpanded: true,
+                    decoration:
+                        InputDecoration(labelText: l10n.tr('relatedExam')),
+                    items: exams
+                        .map((ex) => DropdownMenuItem(
+                              value: ex.id,
+                              child: Text(ex.name,
+                                  overflow: TextOverflow.ellipsis),
+                            ))
+                        .toList(),
+                    onChanged: (v) {
+                      if (v != null) {
+                        setState(() {
+                          _examId = v;
+                          _stageId = null;
+                        });
+                      }
+                    },
+                  ),
+                  const SizedBox(height: 10),
+                ],
                 DropdownButtonFormField<String?>(
-                  initialValue: stages.any((s) => s.id == _stageId)
-                      ? _stageId
-                      : null,
+                  key: ValueKey('res_stage_$effectiveExamId'),
+                  initialValue: effectiveStageId,
                   isExpanded: true,
                   decoration: InputDecoration(
                       labelText: l10n.tr('relatedStageOptional')),
@@ -191,7 +207,10 @@ class _ResourceLinkDialogState extends State<_ResourceLinkDialog> {
                     ),
                     ...stages.map((s) => DropdownMenuItem<String?>(
                           value: s.id,
-                          child: Text(s.title),
+                          child: Text(
+                            s.title,
+                            overflow: TextOverflow.ellipsis,
+                          ),
                         )),
                   ],
                   onChanged: (v) => setState(() => _stageId = v),
@@ -226,29 +245,37 @@ class _ResourceLinkDialogState extends State<_ResourceLinkDialog> {
           child: Text(l10n.tr('cancel')),
         ),
         FilledButton(
-          onPressed: () {
-            if (!_formKey.currentState!.validate()) return;
-            final res = UrlValidator.validate(_urlCtrl.text);
-            final item = ExamResource(
-              id: widget.existing?.id ?? _uuid.v4(),
-              examId: _examId,
-              stageId: _stageId,
-              title: _titleCtrl.text.trim(),
-              resourceType: _resourceType,
-              sourceProvider: res.provider.name,
-              url: res.normalizedUrl,
-              description: _descCtrl.text.trim(),
-              personalNotes: _notesCtrl.text.trim(),
-              availabilityStatus: widget.existing?.hasOfflineCopy == true
-                  ? widget.existing!.availabilityStatus
-                  : 'onlineLink',
-              localFilePath: widget.existing?.localFilePath,
-              localDocumentId: widget.existing?.localDocumentId,
-              isFavorite: _isFavorite,
-              dateAdded: widget.existing?.dateAdded ?? DateTime.now(),
-            );
-            Navigator.pop(context, item);
-          },
+          onPressed: effectiveExamId.isEmpty
+              ? null
+              : () {
+                  if (!_formKey.currentState!.validate()) return;
+                  final res = UrlValidator.validate(_urlCtrl.text);
+                  final urlUnchanged =
+                      widget.existing?.url == res.normalizedUrl;
+                  final keepOffline =
+                      widget.existing?.hasOfflineCopy == true && urlUnchanged;
+                  final item = ExamResource(
+                    id: widget.existing?.id ?? _uuid.v4(),
+                    examId: effectiveExamId,
+                    stageId: effectiveStageId,
+                    title: _titleCtrl.text.trim(),
+                    resourceType: effectiveResourceType,
+                    sourceProvider: res.provider.name,
+                    url: res.normalizedUrl,
+                    description: _descCtrl.text.trim(),
+                    personalNotes: _notesCtrl.text.trim(),
+                    availabilityStatus: keepOffline
+                        ? widget.existing!.availabilityStatus
+                        : 'onlineLink',
+                    localFilePath:
+                        keepOffline ? widget.existing!.localFilePath : null,
+                    localDocumentId:
+                        keepOffline ? widget.existing!.localDocumentId : null,
+                    isFavorite: _isFavorite,
+                    dateAdded: widget.existing?.dateAdded ?? DateTime.now(),
+                  );
+                  Navigator.pop(context, item);
+                },
           child: Text(l10n.tr('save')),
         ),
       ],

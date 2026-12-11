@@ -2,17 +2,24 @@
 #define RUNNER_FLUTTER_WINDOW_H_
 
 #include <flutter/dart_project.h>
+#include <flutter/encodable_value.h>
 #include <flutter/flutter_view_controller.h>
+#include <flutter/method_channel.h>
 
 #include <memory>
+#include <string>
 
 #include "win32_window.h"
+
+// Identifier sent via WM_COPYDATA when a second instance forwards a deep link.
+inline constexpr ULONG_PTR kPhaseCueCopyDataDeepLinkId = 0x50435545;
 
 // A window that does nothing but host a Flutter view.
 class FlutterWindow : public Win32Window {
  public:
   // Creates a new FlutterWindow hosting a Flutter view running |project|.
-  explicit FlutterWindow(const flutter::DartProject& project);
+  explicit FlutterWindow(const flutter::DartProject& project,
+                         std::string initial_deep_link = "");
   virtual ~FlutterWindow();
 
  protected:
@@ -23,11 +30,20 @@ class FlutterWindow : public Win32Window {
                          LPARAM const lparam) noexcept override;
 
  private:
+  void SetupPlatformChannel();
+
   // The project to run.
   flutter::DartProject project_;
 
+  // Optional startup deep link forwarded from CLI args.
+  std::string pending_deep_link_;
+
   // The Flutter instance hosted by this window.
   std::unique_ptr<flutter::FlutterViewController> flutter_controller_;
+
+  // Native <-> Flutter bridge for deep links and title bar theme sync.
+  std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>>
+      platform_channel_;
 };
 
 #endif  // RUNNER_FLUTTER_WINDOW_H_

@@ -12,6 +12,12 @@
 // rendering and input handling
 class Win32Window {
  public:
+  enum class ThemePreference {
+    kSystem,
+    kLight,
+    kDark,
+  };
+
   struct Point {
     unsigned int x;
     unsigned int y;
@@ -29,11 +35,8 @@ class Win32Window {
   virtual ~Win32Window();
 
   // Creates a win32 window with |title| that is positioned and sized using
-  // |origin| and |size|. New windows are created on the default monitor. Window
-  // sizes are specified to the OS in physical pixels, hence to ensure a
-  // consistent size this function will scale the inputted width and height as
-  // as appropriate for the default monitor. The window is invisible until
-  // |Show| is called. Returns true if the window was created successfully.
+  // |origin| and |size|. New windows are created on the default monitor and
+  // clamped/centered inside the monitor work area.
   bool Create(const std::wstring& title, const Point& origin, const Size& size);
 
   // Show the current window. Returns true if the window was successfully shown.
@@ -51,6 +54,9 @@ class Win32Window {
 
   // If true, closing this window will quit the application.
   void SetQuitOnClose(bool quit_on_close);
+
+  // Updates the DWM window frame theme to match the in-app preference.
+  void SetThemePreference(ThemePreference preference);
 
   // Return a RECT representing the bounds of the current client area.
   RECT GetClientArea();
@@ -87,10 +93,11 @@ class Win32Window {
   // Retrieves a class instance pointer for |window|
   static Win32Window* GetThisFromHandle(HWND const window) noexcept;
 
-  // Update the window frame's theme to match the system theme.
-  static void UpdateTheme(HWND const window);
+  // Update the window frame's theme to match |preference| (or system setting).
+  static void UpdateTheme(HWND const window, ThemePreference preference);
 
   bool quit_on_close_ = false;
+  ThemePreference theme_preference_ = ThemePreference::kDark;
 
   // window handle for top level window.
   HWND window_handle_ = nullptr;

@@ -1,6 +1,8 @@
 import 'dart:async';
+import 'dart:io';
 import 'dart:math';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:uuid/uuid.dart';
 
@@ -26,6 +28,7 @@ import '../services/demo_mode_service.dart';
 import '../services/file_storage_service.dart';
 import '../services/home_widget_sync_service.dart';
 import '../services/notification_service.dart';
+import '../services/platform_service.dart';
 
 class ActivityItem {
   const ActivityItem({
@@ -70,14 +73,22 @@ class GlobalSearchResults {
 class PhaseCueStore extends ChangeNotifier {
   PhaseCueStore({
     required PhaseCueRepository realRepository,
-    required this.fileStorage,
+    required FileStorageService fileStorage,
     required this.notificationService,
     required this.homeWidgetSync,
+    PlatformService? platformService,
   })  : _realRepository = realRepository,
-        _activeRepository = realRepository {
+        _activeRepository = realRepository,
+        _realFileStorage = fileStorage,
+        _activeFileStorage = fileStorage,
+        platformService = platformService ??
+            PlatformService(
+              testMode:
+                  notificationService.testMode || homeWidgetSync.testMode,
+            ) {
     backupService = BackupService(
       repository: _realRepository,
-      fileStorage: fileStorage,
+      fileStorage: _activeFileStorage,
     );
   }
 
@@ -85,10 +96,19 @@ class PhaseCueStore extends ChangeNotifier {
   PhaseCueRepository _activeRepository;
   DatabaseHelper? _demoHelper;
 
-  final FileStorageService fileStorage;
+  final FileStorageService _realFileStorage;
+  FileStorageService _activeFileStorage;
+  Directory? _demoTempDir;
+  FileStorageService get fileStorage => _activeFileStorage;
+
   final NotificationService notificationService;
   final HomeWidgetSyncService homeWidgetSync;
+  final PlatformService platformService;
   late BackupService backupService;
+
+  bool get isNotificationSchedulingSupported =>
+      notificationService.supportsScheduledNotifications;
+  bool get isLinuxNotificationLimited => notificationService.isLinuxLimited;
 
   final _uuid = const Uuid();
   final _rng = Random();
@@ -141,6 +161,12 @@ class PhaseCueStore extends ChangeNotifier {
   @override
   void dispose() {
     _widgetClickSub?.cancel();
+    _demoHelper?.close();
+    final dir = _demoTempDir;
+    _demoTempDir = null;
+    if (dir != null) {
+      unawaited(dir.delete(recursive: true).catchError((_) => dir));
+    }
     super.dispose();
   }
 
@@ -185,8 +211,10 @@ class PhaseCueStore extends ChangeNotifier {
       onSelectNotification: handleNotificationPayload,
     );
     _settings = await _realRepository.loadSettings();
+    await platformService.syncWindowTheme(_settings.themePreference);
     await reloadAll();
 
+    await platformService.initialize(onDeepLink: handleDeepLinkUri);
     final launchPayload = await notificationService.getLaunchPayload();
     if (launchPayload != null && launchPayload.trim().isNotEmpty) {
       _pendingExamId = launchPayload.trim();
@@ -475,13 +503,37 @@ class PhaseCueStore extends ChangeNotifier {
       stages: stages,
       historyEntry: historyEntry,
     );
+    if (existing != null &&
+        existing.examDate != null &&
+        exam.examDate != null &&
+        existing.examDate != exam.examDate) {
+      final delta = exam.examDate!.difference(existing.examDate!);
+      for (final r in remindersForExam(exam.id)) {
+        if (!r.isEnabled ||
+            r.category.contains('application') ||
+            r.offsetDays <= 0) {
+          continue;
+        }
+        final shifted = r.copyWith(scheduledAt: r.scheduledAt.add(delta));
+        await _activeRepository.upsertReminder(shifted);
+        if (!_isDemoMode) {
+          await notificationService.syncReminder(
+            reminder: shifted,
+            exam: exam,
+            l10n: l10n,
+          );
+        }
+      }
+    }
     await reloadAll();
   }
 
   Future<void> deleteExam(String examId) async {
-    final examReminders = remindersForExam(examId);
-    for (final r in examReminders) {
-      await notificationService.cancelReminder(r.notificationId);
+    if (!_isDemoMode) {
+      final examReminders = remindersForExam(examId);
+      for (final r in examReminders) {
+        await notificationService.cancelReminder(r.notificationId);
+      }
     }
     final examDocs = documentsForExam(examId);
     final docPaths = <String>{};
@@ -609,58 +661,88 @@ class PhaseCueStore extends ChangeNotifier {
   }
 
   Future<void> deleteDocument(LocalDocument doc) async {
-    await fileStorage.deleteLocalFile(doc.filePath);
     await _activeRepository.deleteDocument(doc.id);
+    if (doc.filePath.isNotEmpty) {
+      final referencedByDoc =
+          _documents.any((d) => d.id != doc.id && d.filePath == doc.filePath);
+      final referencedByResource = _resources.any(
+        (r) => r.localDocumentId != doc.id && r.localFilePath == doc.filePath,
+      );
+      if (!referencedByDoc && !referencedByResource) {
+        await fileStorage.deleteLocalFile(doc.filePath);
+      }
+    }
     await reloadAll();
+  }
+
+  int _allocateUniqueNotificationId() {
+    final used = _reminders.map((r) => r.notificationId).toSet();
+    int candidate;
+    do {
+      candidate = 100000 + _rng.nextInt(800000);
+    } while (used.contains(candidate));
+    return candidate;
   }
 
   Future<void> saveReminder(ReminderItem reminder) async {
     final withId = reminder.notificationId == 0
-        ? reminder.copyWith(notificationId: 10000 + _rng.nextInt(800000))
+        ? reminder.copyWith(notificationId: _allocateUniqueNotificationId())
         : reminder;
     await _activeRepository.upsertReminder(withId);
     final exam = findExamById(withId.examId);
-    await notificationService.syncReminder(
-      reminder: withId,
-      exam: exam,
-      l10n: l10n,
-    );
-    if (withId.isEnabled) {
-      await _activeRepository.logNotificationHistory(
-        NotificationHistoryItem(
-          id: _uuid.v4(),
-          reminderId: withId.id,
-          examId: withId.examId,
-          title: withId.title,
-          body: exam?.name ?? '',
-          triggeredAt: withId.scheduledAt,
-          status: 'scheduled',
-        ),
+    if (!_isDemoMode) {
+      final scheduled = await notificationService.syncReminder(
+        reminder: withId,
+        exam: exam,
+        l10n: l10n,
       );
+      if (withId.isEnabled) {
+        final historyStatus = scheduled
+            ? 'scheduled'
+            : (notificationService.supportsScheduledNotifications
+                ? 'failed'
+                : 'inAppOnly');
+        await _activeRepository.logNotificationHistory(
+          NotificationHistoryItem(
+            id: _uuid.v4(),
+            reminderId: withId.id,
+            examId: withId.examId,
+            title: withId.title,
+            body: exam?.name ?? '',
+            triggeredAt: withId.scheduledAt,
+            status: historyStatus,
+          ),
+        );
+      }
     }
     await reloadAll();
   }
 
   Future<void> deleteReminder(ReminderItem reminder) async {
-    await notificationService.cancelReminder(reminder.notificationId);
+    if (!_isDemoMode) {
+      await notificationService.cancelReminder(reminder.notificationId);
+    }
     await _activeRepository.deleteReminder(reminder.id);
     await reloadAll();
   }
 
   Future<void> sendTestNotification() async {
-    final id = 99000 + _rng.nextInt(999);
+    // Disjoint range [90000, 99999] from reminder IDs [100000, 899999].
+    final id = 90000 + _rng.nextInt(10000);
     final title = l10n.isHindi
         ? 'PhaseCue परीक्षण अलर्ट'
         : 'PhaseCue Test Alert';
     final body = l10n.isHindi
         ? 'ऑफ़लाइन स्थानीय सूचनाएं सही ढंग से काम कर रही हैं।'
         : 'Offline local notifications are configured and working properly.';
-    await notificationService.showInstantAlert(
-      id: id,
-      title: title,
-      body: body,
-      l10n: l10n,
-    );
+    if (!_isDemoMode) {
+      await notificationService.showInstantAlert(
+        id: id,
+        title: title,
+        body: body,
+        l10n: l10n,
+      );
+    }
     await _activeRepository.logNotificationHistory(
       NotificationHistoryItem(
         id: _uuid.v4(),
@@ -738,22 +820,25 @@ class PhaseCueStore extends ChangeNotifier {
     required bool replaceExisting,
     Set<String> duplicateExamIds = const {},
   }) async {
-    if (replaceExisting) {
-      await notificationService.cancelAllReminders(_reminders);
-    }
+    final previousReminders = List<ReminderItem>.from(_reminders);
     await backupService.applyRestore(
       bundle,
       replaceExisting: replaceExisting,
       duplicateExamIds: duplicateExamIds,
     );
+    if (!_isDemoMode && replaceExisting) {
+      await notificationService.cancelAllReminders(previousReminders);
+    }
     await reloadAll();
 
-    final examMap = {for (final e in _exams) e.id: e};
-    await notificationService.rescheduleAll(
-      reminders: _reminders,
-      examById: examMap,
-      l10n: l10n,
-    );
+    if (!_isDemoMode) {
+      final examMap = {for (final e in _exams) e.id: e};
+      await notificationService.rescheduleAll(
+        reminders: _reminders,
+        examById: examMap,
+        l10n: l10n,
+      );
+    }
   }
 
   // ---------------------------------------------------------------------------
@@ -763,27 +848,39 @@ class PhaseCueStore extends ChangeNotifier {
   Future<void> setLocaleCode(String code) async {
     final normalized = code == 'hi' ? 'hi' : 'en';
     _settings = _settings.copyWith(localeCode: normalized);
-    await _realRepository.saveSettings(_settings);
+    if (!_isDemoMode) {
+      await _realRepository.saveSettings(_settings);
+    }
     notifyListeners();
 
-    final examMap = {for (final e in _exams) e.id: e};
-    await notificationService.rescheduleAll(
-      reminders: _reminders,
-      examById: examMap,
-      l10n: l10n,
-    );
-    await _syncNativeWidgets();
+    if (!_isDemoMode) {
+      final examMap = {for (final e in _exams) e.id: e};
+      await notificationService.rescheduleAll(
+        reminders: _reminders,
+        examById: examMap,
+        l10n: l10n,
+      );
+      await _syncNativeWidgets();
+    }
   }
 
   Future<void> setThemePreference(String themePref) async {
     _settings = _settings.copyWith(themePreference: themePref);
-    await _realRepository.saveSettings(_settings);
+    if (!_isDemoMode) {
+      await _realRepository.saveSettings(_settings);
+    }
+    await platformService.syncWindowTheme(themePref);
     notifyListeners();
+    if (!_isDemoMode) {
+      await _syncNativeWidgets();
+    }
   }
 
   Future<void> setDefaultCountdownFormat(String format) async {
     _settings = _settings.copyWith(defaultCountdownFormat: format);
-    await _realRepository.saveSettings(_settings);
+    if (!_isDemoMode) {
+      await _realRepository.saveSettings(_settings);
+    }
     notifyListeners();
   }
 
@@ -794,16 +891,27 @@ class PhaseCueStore extends ChangeNotifier {
     _settings = _settings.copyWith(
       customCategories: [..._settings.customCategories, trimmed],
     );
-    await _realRepository.saveSettings(_settings);
+    if (!_isDemoMode) {
+      await _realRepository.saveSettings(_settings);
+    }
     notifyListeners();
   }
 
   Future<void> clearAllLocalData() async {
-    for (final doc in _documents) {
-      await fileStorage.deleteLocalFile(doc.filePath);
+    final paths = <String>{
+      for (final doc in _documents)
+        if (doc.filePath.isNotEmpty) doc.filePath,
+      for (final res in _resources)
+        if (res.localFilePath != null && res.localFilePath!.isNotEmpty)
+          res.localFilePath!,
+    };
+    for (final path in paths) {
+      await fileStorage.deleteLocalFile(path);
     }
-    for (final r in _reminders) {
-      await notificationService.cancelReminder(r.notificationId);
+    if (!_isDemoMode) {
+      for (final r in _reminders) {
+        await notificationService.cancelReminder(r.notificationId);
+      }
     }
     await _activeRepository.clearAllUserData(keepSettings: true);
     await reloadAll();
@@ -814,9 +922,13 @@ class PhaseCueStore extends ChangeNotifier {
     final env = await DemoModeService.createDemoEnvironment();
     _demoHelper = env.helper;
     _activeRepository = env.repo;
+    if (!kIsWeb) {
+      _demoTempDir = await Directory.systemTemp.createTemp('phasecue_demo_');
+      _activeFileStorage = FileStorageService(customRootDir: _demoTempDir!.path);
+    }
     backupService = BackupService(
       repository: _activeRepository,
-      fileStorage: fileStorage,
+      fileStorage: _activeFileStorage,
     );
     _isDemoMode = true;
     await reloadAll();
@@ -826,12 +938,23 @@ class PhaseCueStore extends ChangeNotifier {
     if (!_isDemoMode) return;
     await _demoHelper?.close();
     _demoHelper = null;
+    final demoDir = _demoTempDir;
+    _demoTempDir = null;
+    if (demoDir != null) {
+      try {
+        if (await demoDir.exists()) {
+          await demoDir.delete(recursive: true);
+        }
+      } catch (_) {}
+    }
     _activeRepository = _realRepository;
+    _activeFileStorage = _realFileStorage;
     backupService = BackupService(
       repository: _realRepository,
-      fileStorage: fileStorage,
+      fileStorage: _realFileStorage,
     );
     _isDemoMode = false;
+    _settings = await _realRepository.loadSettings();
     await reloadAll();
   }
 
@@ -840,6 +963,7 @@ class PhaseCueStore extends ChangeNotifier {
   }
 
   Future<void> _syncNativeWidgets() async {
+    if (_isDemoMode) return;
     final stagesByExam = <String, List<ExamStage>>{};
     for (final s in _stages) {
       stagesByExam.putIfAbsent(s.examId, () => []).add(s);
@@ -853,6 +977,7 @@ class PhaseCueStore extends ChangeNotifier {
       stagesByExam: stagesByExam,
       widgetConfigs: _widgetConfigs,
       l10n: l10n,
+      themePreference: _settings.themePreference,
     );
   }
 }

@@ -70,7 +70,7 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
   DateTime? _originalExamDate;
 
   late List<ExamStage> _stages;
-  late List<MapEntry<String, String>> _customFields;
+  late List<_CustomFieldEntry> _customFields;
   bool _saving = false;
 
   bool get _isEditing => widget.existingExam != null;
@@ -111,8 +111,12 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
         _useCustomType = true;
         _customTypeCtrl = TextEditingController(text: e.examType);
       }
-      _status = e.status;
-      _priority = e.priority;
+      _status = ExamConstants.examStatuses.contains(e.status)
+          ? e.status
+          : 'upcoming';
+      _priority = ExamConstants.priorities.contains(e.priority)
+          ? e.priority
+          : 'medium';
       _isOfficialDate = e.isOfficialDate;
       _isFavorite = e.isFavorite;
       _excludeFromTop5 = e.excludeFromTop5;
@@ -120,7 +124,9 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
       _appLastDate = e.appLastDate;
       _examDate = e.examDate;
       _originalExamDate = e.examDate;
-      _customFields = e.customFields.entries.toList();
+      _customFields = e.customFields.entries
+          .map((kv) => _CustomFieldEntry(kv.key, kv.value))
+          .toList();
       _stages = List<ExamStage>.from(widget.existingStages);
     } else {
       _customCatCtrl = TextEditingController();
@@ -153,6 +159,9 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
     ]) {
       c.dispose();
     }
+    for (final field in _customFields) {
+      field.dispose();
+    }
     super.dispose();
   }
 
@@ -167,14 +176,19 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
       firstDate: DateTime(2015),
       lastDate: DateTime(2040),
     );
-    if (picked != null) {
+    if (picked != null && mounted) {
       onPicked(picked);
     }
   }
 
   Future<void> _save() async {
-    if (!_formKey.currentState!.validate()) {
-      setState(() => _step = 0);
+    final formValid = _formKey.currentState?.validate() ?? false;
+    if (!formValid || _nameCtrl.text.trim().isEmpty) {
+      final targetStep = _nameCtrl.text.trim().isEmpty ? 0 : 1;
+      setState(() => _step = targetStep);
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _formKey.currentState?.validate();
+      });
       return;
     }
 
@@ -211,8 +225,9 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
       final examId = widget.existingExam?.id ?? _uuid.v4();
       final customMap = <String, String>{};
       for (final entry in _customFields) {
-        if (entry.key.trim().isNotEmpty) {
-          customMap[entry.key.trim()] = entry.value.trim();
+        final key = entry.keyCtrl.text.trim();
+        if (key.isNotEmpty) {
+          customMap[key] = entry.valCtrl.text.trim();
         }
       }
 
@@ -265,27 +280,62 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
       } else if (!widget.embeddedInShell) {
         Navigator.of(context).pop(exam);
       } else {
-        // Reset form when embedded as a tab
-        _nameCtrl.clear();
-        _orgCtrl.clear();
-        _deptCtrl.clear();
-        _advtCtrl.clear();
-        _notifCtrl.clear();
-        _descCtrl.clear();
-        _websiteCtrl.clear();
-        _notesCtrl.clear();
-        setState(() {
-          _step = 0;
-          _stages = [];
-          _customFields = [];
-          _appStartDate = null;
-          _appLastDate = null;
-          _examDate = null;
-        });
+        _resetEmbeddedForm();
+      }
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(l10n.tr('errorGeneric'))),
+        );
       }
     } finally {
       if (mounted) setState(() => _saving = false);
     }
+  }
+
+  void _resetEmbeddedForm() {
+    for (final c in [
+      _nameCtrl,
+      _orgCtrl,
+      _deptCtrl,
+      _customCatCtrl,
+      _customTypeCtrl,
+      _advtCtrl,
+      _notifCtrl,
+      _descCtrl,
+      _websiteCtrl,
+      _notifRefCtrl,
+      _reportTimeCtrl,
+      _examTimeCtrl,
+      _venueCtrl,
+      _cityCtrl,
+      _notesCtrl,
+      _dateReasonCtrl,
+      _dateNotesCtrl,
+    ]) {
+      c.clear();
+    }
+    for (final f in _customFields) {
+      f.dispose();
+    }
+    setState(() {
+      _step = 0;
+      _category = ExamConstants.defaultCategories.first;
+      _useCustomCategory = false;
+      _examType = ExamConstants.defaultExamTypes.first;
+      _useCustomType = false;
+      _status = 'upcoming';
+      _priority = 'medium';
+      _isOfficialDate = false;
+      _isFavorite = false;
+      _excludeFromTop5 = false;
+      _stages = [];
+      _customFields = [];
+      _appStartDate = null;
+      _appLastDate = null;
+      _examDate = null;
+      _originalExamDate = null;
+    });
   }
 
   @override
@@ -348,10 +398,26 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
                   24,
                 ),
                 children: [
-                  if (_step == 0) _buildBasicStep(l10n, allCategories),
-                  if (_step == 1) _buildDatesStep(l10n),
-                  if (_step == 2) _buildStagesStep(l10n),
-                  if (_step == 3) _buildOtherStep(l10n),
+                  Visibility(
+                    visible: _step == 0,
+                    maintainState: true,
+                    child: _buildBasicStep(l10n, allCategories),
+                  ),
+                  Visibility(
+                    visible: _step == 1,
+                    maintainState: true,
+                    child: _buildDatesStep(l10n),
+                  ),
+                  Visibility(
+                    visible: _step == 2,
+                    maintainState: true,
+                    child: _buildStagesStep(l10n),
+                  ),
+                  Visibility(
+                    visible: _step == 3,
+                    maintainState: true,
+                    child: _buildOtherStep(l10n),
+                  ),
                 ],
               ),
             ),
@@ -424,8 +490,8 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
             onPressed: _saving ? null : _save,
             child: Text(
               l10n.tr('save'),
-              style: const TextStyle(
-                color: AppColors.gold,
+              style: TextStyle(
+                color: context.pcGoldText,
                 fontWeight: FontWeight.w700,
               ),
             ),
@@ -474,7 +540,10 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
           items: [
             ...categories.map((c) => DropdownMenuItem(
                   value: c,
-                  child: Text(c, overflow: TextOverflow.ellipsis),
+                  child: Text(
+                    l10n.examCategoryLabel(c),
+                    overflow: TextOverflow.ellipsis,
+                  ),
                 )),
             DropdownMenuItem(
               value: '__custom__',
@@ -512,7 +581,10 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
           items: [
             ...ExamConstants.defaultExamTypes.map((t) => DropdownMenuItem(
                   value: t,
-                  child: Text(t, overflow: TextOverflow.ellipsis),
+                  child: Text(
+                    l10n.examTypeLabel(t),
+                    overflow: TextOverflow.ellipsis,
+                  ),
                 )),
             DropdownMenuItem(
               value: '__custom__',
@@ -780,8 +852,8 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
                       ),
                     ),
                     IconButton(
-                      icon: const Icon(Icons.delete_outline_rounded,
-                          size: 19, color: AppColors.cancelled),
+                      icon: Icon(Icons.delete_outline_rounded,
+                          size: 19, color: context.pcDangerText),
                       onPressed: () => setState(() => _stages.removeAt(idx)),
                     ),
                   ],
@@ -852,64 +924,18 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
   }
 
   Future<void> _addCustomStageDialog(dynamic l10n, String examId) async {
-    final titleCtrl = TextEditingController();
-    DateTime? date;
-    await showDialog<void>(
+    final stage = await showDialog<ExamStage>(
       context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDlg) => AlertDialog(
-          title: Text(l10n.tr('customStage')),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextField(
-                controller: titleCtrl,
-                decoration: InputDecoration(labelText: l10n.tr('stageTitle')),
-              ),
-              const SizedBox(height: 10),
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                title: Text(l10n.tr('stageDate')),
-                subtitle: Text(DateFormatter.formatDate(date, l10n)),
-                trailing: const Icon(Icons.calendar_month_rounded),
-                onTap: () async {
-                  final picked = await showDatePicker(
-                    context: ctx,
-                    initialDate: date ?? DateTime.now(),
-                    firstDate: DateTime(2015),
-                    lastDate: DateTime(2040),
-                  );
-                  if (picked != null) setDlg(() => date = picked);
-                },
-              ),
-            ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: Text(l10n.tr('cancel')),
-            ),
-            FilledButton(
-              onPressed: () {
-                if (titleCtrl.text.trim().isEmpty) return;
-                setState(() {
-                  _stages.add(ExamStage(
-                    id: _uuid.v4(),
-                    examId: examId,
-                    title: titleCtrl.text.trim(),
-                    stageOrder: _stages.length,
-                    stageDate: date,
-                    createdAt: DateTime.now(),
-                  ));
-                });
-                Navigator.pop(ctx);
-              },
-              child: Text(l10n.tr('save')),
-            ),
-          ],
-        ),
+      builder: (_) => _CustomStageDialog(
+        l10n: l10n,
+        examId: examId,
+        stageOrder: _stages.length,
+        stageId: _uuid.v4(),
       ),
     );
+    if (stage != null && mounted) {
+      setState(() => _stages.add(stage));
+    }
   }
 
   Widget _buildOtherStep(dynamic l10n) {
@@ -935,8 +961,11 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
           decoration: InputDecoration(labelText: l10n.tr('personalNotes')),
         ),
         const SizedBox(height: 16),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: 8,
+          runSpacing: 8,
           children: [
             Text(
               l10n.tr('customFields'),
@@ -945,7 +974,7 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
             TextButton.icon(
               onPressed: () {
                 setState(() {
-                  _customFields.add(const MapEntry('', ''));
+                  _customFields.add(_CustomFieldEntry('', ''));
                 });
               },
               icon: const Icon(Icons.add_rounded),
@@ -955,8 +984,9 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
         ),
         ..._customFields.asMap().entries.map((entry) {
           final i = entry.key;
-          final kv = entry.value;
+          final field = entry.value;
           return Padding(
+            key: field.id,
             padding: const EdgeInsets.only(bottom: 10),
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -966,30 +996,150 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
                     breakpoint: 420,
                     spacing: 8,
                     first: TextFormField(
-                      initialValue: kv.key,
+                      controller: field.keyCtrl,
                       decoration:
                           InputDecoration(labelText: l10n.tr('fieldLabel')),
-                      onChanged: (v) =>
-                          _customFields[i] = MapEntry(v, _customFields[i].value),
                     ),
                     second: TextFormField(
-                      initialValue: kv.value,
+                      controller: field.valCtrl,
                       decoration:
                           InputDecoration(labelText: l10n.tr('fieldValue')),
-                      onChanged: (v) =>
-                          _customFields[i] = MapEntry(_customFields[i].key, v),
                     ),
                   ),
                 ),
                 IconButton(
+                  tooltip: l10n.tr('deleteExam'),
                   icon: const Icon(Icons.delete_outline_rounded,
                       color: AppColors.cancelled),
-                  onPressed: () => setState(() => _customFields.removeAt(i)),
+                  onPressed: () => setState(() {
+                    final removed = _customFields.removeAt(i);
+                    removed.dispose();
+                  }),
                 ),
               ],
             ),
           );
         }),
+      ],
+    );
+  }
+}
+
+class _CustomFieldEntry {
+  _CustomFieldEntry(String key, String value)
+      : id = UniqueKey(),
+        keyCtrl = TextEditingController(text: key),
+        valCtrl = TextEditingController(text: value);
+
+  final Key id;
+  final TextEditingController keyCtrl;
+  final TextEditingController valCtrl;
+
+  void dispose() {
+    keyCtrl.dispose();
+    valCtrl.dispose();
+  }
+}
+
+class _CustomStageDialog extends StatefulWidget {
+  const _CustomStageDialog({
+    required this.l10n,
+    required this.examId,
+    required this.stageOrder,
+    required this.stageId,
+  });
+
+  final dynamic l10n;
+  final String examId;
+  final int stageOrder;
+  final String stageId;
+
+  @override
+  State<_CustomStageDialog> createState() => _CustomStageDialogState();
+}
+
+class _CustomStageDialogState extends State<_CustomStageDialog> {
+  final _titleCtrl = TextEditingController();
+  DateTime? _date;
+  bool _showTitleError = false;
+
+  @override
+  void dispose() {
+    _titleCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = widget.l10n;
+    return AlertDialog(
+      title: Text(l10n.tr('customStage')),
+      content: SizedBox(
+        width: ResponsiveLayout.dialogWidth(context, max: 420),
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                controller: _titleCtrl,
+                onChanged: (_) {
+                  if (_showTitleError) {
+                    setState(() => _showTitleError = false);
+                  }
+                },
+                decoration: InputDecoration(
+                  labelText: l10n.tr('stageTitle'),
+                  errorText: _showTitleError ? l10n.tr('stageTitle') : null,
+                ),
+              ),
+              const SizedBox(height: 10),
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                title: Text(l10n.tr('stageDate')),
+                subtitle: Text(DateFormatter.formatDate(_date, l10n)),
+                trailing: const Icon(Icons.calendar_month_rounded),
+                onTap: () async {
+                  final picked = await showDatePicker(
+                    context: context,
+                    initialDate: _date ?? DateTime.now(),
+                    firstDate: DateTime(2015),
+                    lastDate: DateTime(2040),
+                  );
+                  if (picked != null && mounted) {
+                    setState(() => _date = picked);
+                  }
+                },
+              ),
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: Text(l10n.tr('cancel')),
+        ),
+        FilledButton(
+          onPressed: () {
+            final title = _titleCtrl.text.trim();
+            if (title.isEmpty) {
+              setState(() => _showTitleError = true);
+              return;
+            }
+            Navigator.pop(
+              context,
+              ExamStage(
+                id: widget.stageId,
+                examId: widget.examId,
+                title: title,
+                stageOrder: widget.stageOrder,
+                stageDate: _date,
+                createdAt: DateTime.now(),
+              ),
+            );
+          },
+          child: Text(l10n.tr('save')),
+        ),
       ],
     );
   }
@@ -1039,8 +1189,8 @@ class _DateTile extends StatelessWidget {
               ),
             IconButton(
               tooltip: l10n.tr('pickDate'),
-              icon: const Icon(Icons.calendar_month_rounded,
-                  color: AppColors.electricViolet),
+              icon: Icon(Icons.calendar_month_rounded,
+                  color: context.pcPrimary),
               onPressed: onPick,
             ),
           ],

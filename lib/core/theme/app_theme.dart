@@ -14,6 +14,7 @@ abstract final class AppTheme {
       useMaterial3: true,
       brightness: Brightness.dark,
       fontFamily: AppTypography.primaryFont,
+      fontFamilyFallback: AppTypography.fontFallback,
       scaffoldBackgroundColor: AppColors.midnightNavy,
       canvasColor: AppColors.deepNavy,
       textTheme: textTheme,
@@ -30,7 +31,7 @@ abstract final class AppTheme {
         surfaceContainerHighest: AppColors.elevatedNavy,
         onSurfaceVariant: AppColors.mutedGrey,
         outline: AppColors.borderNavy,
-        error: AppColors.cancelled,
+        error: AppColors.lightCancelledDark,
         onError: AppColors.white,
       ),
       appBarTheme: AppBarTheme(
@@ -83,7 +84,15 @@ abstract final class AppTheme {
       chipTheme: ChipThemeData(
         backgroundColor: AppColors.cardNavy,
         selectedColor: AppColors.royalPurple,
-        labelStyle: const TextStyle(color: AppColors.white, fontSize: 12.5),
+        checkmarkColor: AppColors.white,
+        labelStyle: WidgetStateTextStyle.resolveWith(
+          (_) => const TextStyle(color: AppColors.white, fontSize: 12.5),
+        ),
+        secondaryLabelStyle: const TextStyle(
+          color: AppColors.white,
+          fontSize: 12.5,
+          fontWeight: FontWeight.w600,
+        ),
         side: const BorderSide(color: AppColors.borderNavy),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
       ),
@@ -119,6 +128,7 @@ abstract final class AppTheme {
       useMaterial3: true,
       brightness: Brightness.light,
       fontFamily: AppTypography.primaryFont,
+      fontFamilyFallback: AppTypography.fontFallback,
       scaffoldBackgroundColor: AppColors.lightBackground,
       canvasColor: AppColors.lightSurface,
       textTheme: textTheme,
@@ -135,7 +145,7 @@ abstract final class AppTheme {
         surfaceContainerHighest: AppColors.lightElevated,
         onSurfaceVariant: AppColors.lightTextSecondary,
         outline: AppColors.lightBorder,
-        error: AppColors.cancelled,
+        error: AppColors.lightCancelledDark,
         onError: AppColors.white,
       ),
       appBarTheme: AppBarTheme(
@@ -181,7 +191,20 @@ abstract final class AppTheme {
       chipTheme: ChipThemeData(
         backgroundColor: AppColors.lightElevated,
         selectedColor: AppColors.royalPurple,
-        labelStyle: const TextStyle(color: AppColors.lightTextPrimary, fontSize: 12.5),
+        checkmarkColor: AppColors.white,
+        labelStyle: WidgetStateTextStyle.resolveWith((states) {
+          final isSelected = states.contains(WidgetState.selected);
+          return TextStyle(
+            color: isSelected ? AppColors.white : AppColors.lightTextPrimary,
+            fontSize: 12.5,
+            fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
+          );
+        }),
+        secondaryLabelStyle: const TextStyle(
+          color: AppColors.white,
+          fontSize: 12.5,
+          fontWeight: FontWeight.w600,
+        ),
         side: const BorderSide(color: AppColors.lightBorder),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
       ),
@@ -214,7 +237,7 @@ extension PhaseCueThemeExt on BuildContext {
   Color get pcScaffold =>
       isDark ? AppColors.midnightNavy : AppColors.lightBackground;
   Color get pcSurface => isDark ? AppColors.deepNavy : AppColors.lightSurface;
-  Color get pcCard => isDark ? AppColors.cardNavy : AppColors.lightSurface;
+  Color get pcCard => isDark ? AppColors.cardNavy : AppColors.lightCard;
   Color get pcElevated =>
       isDark ? AppColors.elevatedNavy : AppColors.lightElevated;
   Color get pcBorder => isDark ? AppColors.borderNavy : AppColors.lightBorder;
@@ -222,7 +245,17 @@ extension PhaseCueThemeExt on BuildContext {
       isDark ? AppColors.white : AppColors.lightTextPrimary;
   Color get pcTextSecondary =>
       isDark ? AppColors.mutedGrey : AppColors.lightTextSecondary;
+  Color get pcPrimary =>
+      isDark ? AppColors.electricViolet : AppColors.royalPurple;
   Color get pcAccentText =>
       isDark ? AppColors.lavender : AppColors.royalPurple;
   Color get pcGoldText => isDark ? AppColors.gold : AppColors.warmGoldDark;
+  Color get pcSuccessText =>
+      isDark ? AppColors.confirmed : AppColors.lightConfirmedDark;
+  Color get pcInfoText =>
+      isDark ? AppColors.ongoing : AppColors.lightOngoingDark;
+  Color get pcWarningText =>
+      isDark ? AppColors.postponed : AppColors.lightPostponedDark;
+  Color get pcDangerText =>
+      isDark ? AppColors.cancelled : AppColors.lightCancelledDark;
 }

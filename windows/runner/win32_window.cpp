@@ -3,6 +3,9 @@
 #include <dwmapi.h>
 #include <flutter_windows.h>
 
+#include <algorithm>
+#include <cwchar>
+
 #include "resource.h"
 
 namespace {
@@ -17,6 +20,8 @@ namespace {
 #endif
 
 constexpr const wchar_t kWindowClassName[] = L"FLUTTER_RUNNER_WIN32_WINDOW";
+constexpr int kMinWindowWidthDp = 360;
+constexpr int kMinWindowHeightDp = 540;
 
 /// Registry key for app theme preference.
 ///
@@ -134,17 +139,36 @@ bool Win32Window::Create(const std::wstring& title,
   UINT dpi = FlutterDesktopGetDpiForMonitor(monitor);
   double scale_factor = dpi / 96.0;
 
+  MONITORINFO monitor_info{};
+  monitor_info.cbSize = sizeof(monitor_info);
+  int window_x = Scale(static_cast<int>(origin.x), scale_factor);
+  int window_y = Scale(static_cast<int>(origin.y), scale_factor);
+  int window_w = Scale(static_cast<int>(size.width), scale_factor);
+  int window_h = Scale(static_cast<int>(size.height), scale_factor);
+
+  if (GetMonitorInfo(monitor, &monitor_info)) {
+    const RECT work = monitor_info.rcWork;
+    const int work_w = static_cast<int>(work.right - work.left);
+    const int work_h = static_cast<int>(work.bottom - work.top);
+    const int min_w = std::min(work_w, Scale(kMinWindowWidthDp, scale_factor));
+    const int min_h = std::min(work_h, Scale(kMinWindowHeightDp, scale_factor));
+
+    window_w = std::max(min_w, std::min(window_w, std::max(min_w, work_w - 32)));
+    window_h = std::max(min_h, std::min(window_h, std::max(min_h, work_h - 32)));
+    window_x = static_cast<int>(work.left) + std::max(0, (work_w - window_w) / 2);
+    window_y = static_cast<int>(work.top) + std::max(0, (work_h - window_h) / 2);
+  }
+
   HWND window = CreateWindow(
       window_class, title.c_str(), WS_OVERLAPPEDWINDOW,
-      Scale(origin.x, scale_factor), Scale(origin.y, scale_factor),
-      Scale(size.width, scale_factor), Scale(size.height, scale_factor),
+      window_x, window_y, window_w, window_h,
       nullptr, nullptr, GetModuleHandle(nullptr), this);
 
   if (!window) {
     return false;
   }
 
-  UpdateTheme(window);
+  UpdateTheme(window, theme_preference_);
 
   return OnCreate();
 }
@@ -187,6 +211,18 @@ Win32Window::MessageHandler(HWND hwnd,
       }
       return 0;
 
+    case WM_GETMINMAXINFO: {
+      auto* mmi = reinterpret_cast<MINMAXINFO*>(lparam);
+      if (mmi != nullptr) {
+        HMONITOR monitor = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
+        UINT dpi = FlutterDesktopGetDpiForMonitor(monitor);
+        double scale_factor = dpi / 96.0;
+        mmi->ptMinTrackSize.x = Scale(kMinWindowWidthDp, scale_factor);
+        mmi->ptMinTrackSize.y = Scale(kMinWindowHeightDp, scale_factor);
+      }
+      return 0;
+    }
+
     case WM_DPICHANGED: {
       auto newRectSize = reinterpret_cast<RECT*>(lparam);
       LONG newWidth = newRectSize->right - newRectSize->left;
@@ -197,6 +233,7 @@ Win32Window::MessageHandler(HWND hwnd,
 
       return 0;
     }
+
     case WM_SIZE: {
       RECT rect = GetClientArea();
       if (child_content_ != nullptr) {
@@ -214,7 +251,14 @@ Win32Window::MessageHandler(HWND hwnd,
       return 0;
 
     case WM_DWMCOLORIZATIONCOLORCHANGED:
-      UpdateTheme(hwnd);
+      UpdateTheme(hwnd, theme_preference_);
+      return 0;
+
+    case WM_SETTINGCHANGE:
+      if (lparam != 0 &&
+          wcscmp(reinterpret_cast<const wchar_t*>(lparam), L"ImmersiveColorSet") == 0) {
+        UpdateTheme(hwnd, theme_preference_);
+      }
       return 0;
   }
 
@@ -263,6 +307,13 @@ void Win32Window::SetQuitOnClose(bool quit_on_close) {
   quit_on_close_ = quit_on_close;
 }
 
+void Win32Window::SetThemePreference(ThemePreference preference) {
+  theme_preference_ = preference;
+  if (window_handle_ != nullptr) {
+    UpdateTheme(window_handle_, theme_preference_);
+  }
+}
+
 bool Win32Window::OnCreate() {
   // No-op; provided for subclasses.
   return true;
@@ -272,17 +323,21 @@ void Win32Window::OnDestroy() {
   // No-op; provided for subclasses.
 }
 
-void Win32Window::UpdateTheme(HWND const window) {
-  DWORD light_mode;
-  DWORD light_mode_size = sizeof(light_mode);
-  LSTATUS result = RegGetValue(HKEY_CURRENT_USER, kGetPreferredBrightnessRegKey,
-                               kGetPreferredBrightnessRegValue,
-                               RRF_RT_REG_DWORD, nullptr, &light_mode,
-                               &light_mode_size);
-
-  if (result == ERROR_SUCCESS) {
-    BOOL enable_dark_mode = light_mode == 0;
-    DwmSetWindowAttribute(window, DWMWA_USE_IMMERSIVE_DARK_MODE,
-                          &enable_dark_mode, sizeof(enable_dark_mode));
+void Win32Window::UpdateTheme(HWND const window, ThemePreference preference) {
+  BOOL enable_dark_mode = TRUE;
+  if (preference == ThemePreference::kLight) {
+    enable_dark_mode = FALSE;
+  } else if (preference == ThemePreference::kSystem) {
+    DWORD light_mode = 0;
+    DWORD light_mode_size = sizeof(light_mode);
+    LSTATUS result = RegGetValue(HKEY_CURRENT_USER, kGetPreferredBrightnessRegKey,
+                                 kGetPreferredBrightnessRegValue,
+                                 RRF_RT_REG_DWORD, nullptr, &light_mode,
+                                 &light_mode_size);
+    if (result == ERROR_SUCCESS) {
+      enable_dark_mode = light_mode == 0;
+    }
   }
+  DwmSetWindowAttribute(window, DWMWA_USE_IMMERSIVE_DARK_MODE,
+                        &enable_dark_mode, sizeof(enable_dark_mode));
 }

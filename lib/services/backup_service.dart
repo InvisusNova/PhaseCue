@@ -147,10 +147,34 @@ class BackupService {
   });
 
   static const int currentBackupSchemaVersion = 1;
+  static const int _maxZipUncompressedBytes = 150 * 1024 * 1024;
+  static const int _minPbkdf2Iterations = 10000;
+  static const int _maxPbkdf2Iterations = 1000000;
+  static const int _minReminderNotifId = 100000;
+  static const int _reminderNotifSpan = 800000;
 
   final PhaseCueRepository repository;
   final FileStorageService fileStorage;
   final _uuid = const Uuid();
+  final _rng = Random();
+
+  Future<String> _resolveOutputPath(String fileName, String? outputPath) async {
+    if (outputPath != null) {
+      await File(outputPath).parent.create(recursive: true);
+      return outputPath;
+    }
+    final dir = await fileStorage.getBackupDirectoryPath();
+    final extDot = fileName.indexOf('.');
+    final stem = extDot == -1 ? fileName : fileName.substring(0, extDot);
+    final ext = extDot == -1 ? '' : fileName.substring(extDot);
+    var candidate = p.join(dir, fileName);
+    var counter = 1;
+    while (await File(candidate).exists()) {
+      candidate = p.join(dir, '${stem}_$counter$ext');
+      counter++;
+    }
+    return candidate;
+  }
 
   Future<BackupBundle> buildBundle({Set<String>? selectedExamIds}) async {
     final allExams = await repository.getAllExams();
@@ -225,11 +249,10 @@ class BackupService {
       contentToWrite = rawJson;
     }
 
-    final dir = await fileStorage.getBackupDirectoryPath();
     final stamp = _timestampSlug();
     final ext = hasPassword ? 'phasecue.enc.json' : 'phasecue.json';
     final fileName = 'phasecue_backup_$stamp.$ext';
-    final targetPath = outputPath ?? p.join(dir, fileName);
+    final targetPath = await _resolveOutputPath(fileName, outputPath);
 
     await File(targetPath).writeAsString(contentToWrite, flush: true);
 
@@ -283,10 +306,9 @@ class BackupService {
     }
 
     final zipBytes = ZipEncoder().encode(archive);
-    final dir = await fileStorage.getBackupDirectoryPath();
     final stamp = _timestampSlug();
     final fileName = 'phasecue_backup_$stamp.phasecue.zip';
-    final targetPath = outputPath ?? p.join(dir, fileName);
+    final targetPath = await _resolveOutputPath(fileName, outputPath);
 
     await File(targetPath).writeAsBytes(zipBytes, flush: true);
 
@@ -344,37 +366,39 @@ class BackupService {
         'Personal Notes',
       ],
       ...bundle.exams.map((e) => [
-            e.id,
-            e.name,
-            e.organization,
-            e.department,
-            e.category,
-            e.examType,
-            e.advtNumber,
-            e.notificationNumber,
-            e.status,
-            e.priority,
-            e.appStartDate?.toIso8601String() ?? '',
-            e.appLastDate?.toIso8601String() ?? '',
-            e.examDate?.toIso8601String() ?? '',
+            _csvSafeCell(e.id),
+            _csvSafeCell(e.name),
+            _csvSafeCell(e.organization),
+            _csvSafeCell(e.department),
+            _csvSafeCell(e.category),
+            _csvSafeCell(e.examType),
+            _csvSafeCell(e.advtNumber),
+            _csvSafeCell(e.notificationNumber),
+            _csvSafeCell(e.status),
+            _csvSafeCell(e.priority),
+            _csvSafeCell(e.appStartDate?.toIso8601String() ?? ''),
+            _csvSafeCell(e.appLastDate?.toIso8601String() ?? ''),
+            _csvSafeCell(e.examDate?.toIso8601String() ?? ''),
             e.isOfficialDate ? 'Official' : 'Expected',
-            e.reportingTime,
-            e.examTime,
-            e.venue,
-            e.city,
-            e.officialWebsite,
+            _csvSafeCell(e.reportingTime),
+            _csvSafeCell(e.examTime),
+            _csvSafeCell(e.venue),
+            _csvSafeCell(e.city),
+            _csvSafeCell(e.officialWebsite),
             stagesByExam[e.id] ?? 0,
             resByExam[e.id] ?? 0,
-            e.personalNotes,
+            _csvSafeCell(e.personalNotes),
           ]),
     ];
 
     final csvString = csv.encode(rows);
-    final dir = await fileStorage.getBackupDirectoryPath();
     final stamp = _timestampSlug();
     final fileName = 'phasecue_exams_$stamp.csv';
-    final targetPath = outputPath ?? p.join(dir, fileName);
-    await File(targetPath).writeAsString(csvString, flush: true);
+    final targetPath = await _resolveOutputPath(fileName, outputPath);
+    await File(targetPath).writeAsBytes(
+      [0xEF, 0xBB, 0xBF, ...utf8.encode(csvString)],
+      flush: true,
+    );
 
     final meta = BackupMetadata(
       id: _uuid.v4(),
@@ -405,6 +429,7 @@ class BackupService {
 
       final bytes = await file.readAsBytes();
       BackupBundle? bundle;
+      var wasEncrypted = false;
 
       // Detect ZIP header (PK\x03\x04)
       final isZip = bytes.length >= 4 &&
@@ -415,9 +440,23 @@ class BackupService {
 
       if (isZip) {
         final archive = ZipDecoder().decodeBytes(bytes);
+        var totalUncompressed = 0;
+        for (final entry in archive.files) {
+          if (entry.isFile) {
+            totalUncompressed += entry.size;
+            if (totalUncompressed > _maxZipUncompressedBytes) {
+              return const BackupPreviewResult(
+                isValid: false,
+                errorMessage: 'Backup archive exceeds maximum safe extraction size.',
+              );
+            }
+          }
+        }
+
         final plainManifest = archive.findFile('manifest.json');
         final encManifest = archive.findFile('manifest.enc.json');
         if (encManifest != null) {
+          wasEncrypted = true;
           if (password == null || password.isEmpty) {
             return const BackupPreviewResult(
               isValid: false,
@@ -459,12 +498,26 @@ class BackupService {
             if (idx > 0) {
               final docId = base.substring(0, idx);
               final rawContent = entry.content as List<int>;
-              if (entry.name.endsWith('.enc') &&
-                  password != null &&
-                  password.isNotEmpty) {
-                final dec = await _decryptPayload(
-                    utf8.decode(rawContent), password);
-                attachmentMap[docId] = dec;
+              if (entry.name.endsWith('.enc')) {
+                wasEncrypted = true;
+                if (password == null || password.isEmpty) {
+                  return const BackupPreviewResult(
+                    isValid: false,
+                    isEncrypted: true,
+                    needsPassword: true,
+                  );
+                }
+                try {
+                  final dec = await _decryptPayload(
+                      utf8.decode(rawContent), password);
+                  attachmentMap[docId] = dec;
+                } catch (_) {
+                  return const BackupPreviewResult(
+                    isValid: false,
+                    isEncrypted: true,
+                    wrongPassword: true,
+                  );
+                }
               } else {
                 attachmentMap[docId] = rawContent;
               }
@@ -499,6 +552,7 @@ class BackupService {
         }
 
         if (decoded['format'] == 'phasecue_encrypted_v1') {
+          wasEncrypted = true;
           if (password == null || password.isEmpty) {
             return const BackupPreviewResult(
               isValid: false,
@@ -550,7 +604,7 @@ class BackupService {
 
       return BackupPreviewResult(
         isValid: true,
-        isEncrypted: password != null && password.isNotEmpty,
+        isEncrypted: wasEncrypted,
         bundle: bundle,
         duplicateExamIds: dupIds,
         duplicateExamNames: dupNames,
@@ -590,85 +644,142 @@ class BackupService {
         bundle.exams.where((e) => !skipIds.contains(e.id)).toList();
     final allowedExamIds = examsToRestore.map((e) => e.id).toSet();
 
-    // Restore attachment files from ZIP bundle and remap local paths
+    final stagesToRestore = bundle.stages
+        .where((s) => allowedExamIds.contains(s.examId))
+        .toList();
+    final restoredStageIds = stagesToRestore.map((s) => s.id).toSet();
+    final existingStageIds = replaceExisting
+        ? <String>{}
+        : (await repository.getAllStages()).map((s) => s.id).toSet();
+    final validStageIds = {...restoredStageIds, ...existingStageIds};
+
+    // Restore attachment files from ZIP bundle and track newly written files for rollback
     final docPathMap = <String, String>{};
+    final createdPaths = <String>[];
     final docsToRestore = <LocalDocument>[];
-    for (final doc in bundle.documents) {
-      if (!allowedExamIds.contains(doc.examId)) continue;
-      final bytes = bundle.attachmentBytes[doc.id];
-      if (bytes != null) {
-        final saved = await fileStorage.saveBytesLocally(
-          bytes: bytes,
-          fileName: doc.fileName,
-          examId: doc.examId,
-          documentId: doc.id,
-        );
-        if (saved.success && saved.localPath != null) {
-          docPathMap[doc.id] = saved.localPath!;
-          docsToRestore.add(doc.copyWith(filePath: saved.localPath));
-          continue;
+    try {
+      for (final doc in bundle.documents) {
+        if (!allowedExamIds.contains(doc.examId)) continue;
+        final safeDoc =
+            (doc.stageId != null && !validStageIds.contains(doc.stageId))
+                ? doc.copyWith(clearStageId: true)
+                : doc;
+        final bytes = bundle.attachmentBytes[safeDoc.id];
+        if (bytes != null) {
+          final saved = await fileStorage.saveBytesLocally(
+            bytes: bytes,
+            fileName: safeDoc.fileName,
+            examId: safeDoc.examId,
+            documentId: safeDoc.id,
+          );
+          if (saved.success && saved.localPath != null) {
+            docPathMap[safeDoc.id] = saved.localPath!;
+            createdPaths.add(saved.localPath!);
+            docsToRestore.add(safeDoc.copyWith(filePath: saved.localPath));
+            continue;
+          }
         }
-      }
-      docsToRestore.add(doc);
-    }
-
-    final resourcesToRestore = bundle.resources
-        .where((r) => allowedExamIds.contains(r.examId))
-        .map((r) {
-      final remapped =
-          r.localDocumentId != null ? docPathMap[r.localDocumentId!] : null;
-      if (remapped != null) {
-        return r.copyWith(
-          localFilePath: remapped,
-          availabilityStatus: 'savedOffline',
+        final existsLocally = await fileStorage.fileExists(safeDoc.filePath);
+        docsToRestore.add(
+          existsLocally ? safeDoc : safeDoc.copyWith(filePath: ''),
         );
       }
-      return r;
-    }).toList();
 
-    await repository.restoreDataset(
-      replaceExisting: replaceExisting,
-      exams: examsToRestore,
-      stages: bundle.stages
-          .where((s) => allowedExamIds.contains(s.examId))
-          .toList(),
-      resources: resourcesToRestore,
-      documents: docsToRestore,
-      reminders: bundle.reminders
-          .where((r) => allowedExamIds.contains(r.examId))
-          .toList(),
-      events: bundle.events
-          .where((e) => e.examId == null || allowedExamIds.contains(e.examId))
-          .toList(),
-      notes: bundle.notes
-          .where((n) => n.examId == null || allowedExamIds.contains(n.examId))
-          .toList(),
-      tasks: bundle.tasks
-          .where((t) => t.examId == null || allowedExamIds.contains(t.examId))
-          .toList(),
-      results: bundle.results
-          .where((r) => allowedExamIds.contains(r.examId))
-          .toList(),
-      widgets: replaceExisting ? bundle.widgets : const [],
-      history: bundle.history
-          .where((h) => allowedExamIds.contains(h.examId))
-          .toList(),
-    );
+      final resourcesToRestore = <ExamResource>[];
+      for (final rawRes in bundle.resources) {
+        if (!allowedExamIds.contains(rawRes.examId)) continue;
+        var res = (rawRes.stageId != null &&
+                !validStageIds.contains(rawRes.stageId))
+            ? rawRes.copyWith(clearStageId: true)
+            : rawRes;
+        final remapped =
+            res.localDocumentId != null ? docPathMap[res.localDocumentId!] : null;
+        if (remapped != null) {
+          res = res.copyWith(
+            localFilePath: remapped,
+            availabilityStatus: 'savedOffline',
+          );
+        } else if (res.localFilePath != null &&
+            res.localFilePath!.isNotEmpty &&
+            !(await fileStorage.fileExists(res.localFilePath))) {
+          res = res.copyWith(
+            clearLocalFile: true,
+            availabilityStatus: 'onlineLink',
+          );
+        }
+        resourcesToRestore.add(res);
+      }
 
-    if (replaceExisting && stalePaths.isNotEmpty) {
-      final keptPaths = {
-        ...docPathMap.values,
-        for (final d in docsToRestore)
-          if (d.filePath.isNotEmpty) d.filePath,
-        for (final r in resourcesToRestore)
-          if (r.localFilePath != null && r.localFilePath!.isNotEmpty)
-            r.localFilePath!,
-      };
-      for (final oldPath in stalePaths) {
-        if (!keptPaths.contains(oldPath)) {
-          await fileStorage.deleteLocalFile(oldPath);
+      final usedNotifIds = replaceExisting
+          ? <int>{}
+          : (await repository.getAllReminders())
+              .map((r) => r.notificationId)
+              .toSet();
+      final remindersToRestore = <ReminderItem>[];
+      for (final rawRem in bundle.reminders) {
+        if (!allowedExamIds.contains(rawRem.examId)) continue;
+        var rem = (rawRem.stageId != null &&
+                !validStageIds.contains(rawRem.stageId))
+            ? rawRem.copyWith(clearStageId: true)
+            : rawRem;
+        var notifId = rem.notificationId;
+        if (notifId <= 0 || usedNotifIds.contains(notifId)) {
+          do {
+            notifId = _minReminderNotifId + _rng.nextInt(_reminderNotifSpan);
+          } while (usedNotifIds.contains(notifId));
+          rem = rem.copyWith(notificationId: notifId);
+        }
+        usedNotifIds.add(notifId);
+        remindersToRestore.add(rem);
+      }
+
+      await repository.restoreDataset(
+        replaceExisting: replaceExisting,
+        exams: examsToRestore,
+        stages: stagesToRestore,
+        resources: resourcesToRestore,
+        documents: docsToRestore,
+        reminders: remindersToRestore,
+        events: bundle.events
+            .where((e) => e.examId == null || allowedExamIds.contains(e.examId))
+            .toList(),
+        notes: bundle.notes
+            .where((n) => n.examId == null || allowedExamIds.contains(n.examId))
+            .toList(),
+        tasks: bundle.tasks
+            .where((t) => t.examId == null || allowedExamIds.contains(t.examId))
+            .toList(),
+        results: bundle.results
+            .where((r) => allowedExamIds.contains(r.examId))
+            .toList(),
+        widgets: replaceExisting ? bundle.widgets : const [],
+        history: bundle.history
+            .where((h) => allowedExamIds.contains(h.examId))
+            .toList(),
+      );
+
+      if (replaceExisting && stalePaths.isNotEmpty) {
+        final keptPaths = {
+          ...docPathMap.values,
+          for (final d in docsToRestore)
+            if (d.filePath.isNotEmpty) d.filePath,
+          for (final r in resourcesToRestore)
+            if (r.localFilePath != null && r.localFilePath!.isNotEmpty)
+              r.localFilePath!,
+        };
+        for (final oldPath in stalePaths) {
+          if (!keptPaths.contains(oldPath)) {
+            await fileStorage.deleteLocalFile(oldPath);
+          }
         }
       }
+    } catch (_) {
+      for (final p in createdPaths) {
+        if (!stalePaths.contains(p)) {
+          await fileStorage.deleteLocalFile(p);
+        }
+      }
+      rethrow;
     }
   }
 
@@ -703,11 +814,17 @@ class BackupService {
     if (map['format'] != 'phasecue_encrypted_v1') {
       throw const FormatException('Unsupported encrypted format');
     }
+    if (map['kdf'] != 'pbkdf2_hmac_sha256') {
+      throw const FormatException('Unsupported KDF algorithm');
+    }
     final salt = base64Decode(map['salt'] as String);
     final nonce = base64Decode(map['nonce'] as String);
     final macBytes = base64Decode(map['mac'] as String);
     final cipherText = base64Decode(map['ciphertext'] as String);
     final iterations = (map['iterations'] as num?)?.toInt() ?? 100000;
+    if (iterations < _minPbkdf2Iterations || iterations > _maxPbkdf2Iterations) {
+      throw const FormatException('Invalid KDF iteration count');
+    }
 
     final pbkdf2 = Pbkdf2(
       macAlgorithm: Hmac.sha256(),
@@ -723,9 +840,25 @@ class BackupService {
     return cipher.decrypt(box, secretKey: secretKey);
   }
 
+  String _csvSafeCell(String value) {
+    final trimmedLeft = value.trimLeft();
+    if (trimmedLeft.isNotEmpty) {
+      final first = trimmedLeft[0];
+      if (first == '=' ||
+          first == '+' ||
+          first == '-' ||
+          first == '@' ||
+          first == '\t' ||
+          first == '\r') {
+        return "'$value";
+      }
+    }
+    return value;
+  }
+
   String _timestampSlug() {
     final n = DateTime.now();
     return '${n.year}${n.month.toString().padLeft(2, '0')}${n.day.toString().padLeft(2, '0')}_'
-        '${n.hour.toString().padLeft(2, '0')}${n.minute.toString().padLeft(2, '0')}';
+        '${n.hour.toString().padLeft(2, '0')}${n.minute.toString().padLeft(2, '0')}${n.second.toString().padLeft(2, '0')}';
   }
 }

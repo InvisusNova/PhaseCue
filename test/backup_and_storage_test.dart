@@ -1,7 +1,10 @@
+import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:path/path.dart' as p;
 import 'package:phasecue/data/db/database_helper.dart';
 import 'package:phasecue/data/models/exam.dart';
@@ -189,10 +192,174 @@ void main() {
 
     test('CSV export writes structured spreadsheet rows', () async {
       final meta = await srcBackup.exportCsv();
+      final csvBytes = await File(meta.filePath).readAsBytes();
       final csvText = await File(meta.filePath).readAsString();
+      expect(csvBytes.take(3).toList(), [0xEF, 0xBB, 0xBF]);
       expect(csvText.contains('Examination Name'), isTrue);
       expect(csvText.contains('RRB NTPC'), isTrue);
       expect(csvText.contains('Railway'), isTrue);
+    });
+
+    test(
+        'P0: sanitizes traversal paths, clears stale JSON offline paths, preserves unencrypted flag, blocks tampered KDF, and neutralizes CSV formulas',
+        () async {
+      // Path traversal containment in FileStorageService
+      final traversalSave = await srcStorage.saveBytesLocally(
+        bytes: [1, 2, 3],
+        fileName: '../../evil.pdf',
+        examId: '../../outside_exam',
+        documentId: '../bad_doc',
+      );
+      expect(traversalSave.success, isTrue);
+      expect(
+        p.isWithin(p.normalize(srcDir.path), p.normalize(traversalSave.localPath!)),
+        isTrue,
+      );
+
+      // Passing non-empty password on plain backup keeps isEncrypted=false
+      final plainMeta = await srcBackup.exportJsonBackup();
+      final plainPreview = await destBackup.inspectBackupFile(
+        plainMeta.filePath,
+        password: 'unusedPassword',
+      );
+      expect(plainPreview.isValid, isTrue);
+      expect(plainPreview.isEncrypted, isFalse);
+
+      // Cross-device JSON restore removes dead missing file paths
+      await srcStorage.deleteLocalFile(
+        (await srcRepo.getAllDocuments()).first.filePath,
+      );
+      await destBackup.applyRestore(
+        plainPreview.bundle!,
+        replaceExisting: true,
+      );
+      final restoredDocs = await destRepo.getAllDocuments();
+      expect(restoredDocs.first.filePath, isEmpty);
+      final restoredRes = await destRepo.getAllResources();
+      expect(restoredRes.first.availabilityStatus, 'onlineLink');
+      expect(restoredRes.first.localFilePath, isNull);
+
+      // Tampered KDF iterations / algorithm rejected cleanly
+      final encMeta = await srcBackup.exportJsonBackup(password: 'Strong#2026');
+      final encMap = jsonDecode(await File(encMeta.filePath).readAsString())
+          as Map<String, dynamic>;
+      encMap['iterations'] = 1;
+      final tamperedPath = p.join(srcDir.path, 'tampered.phasecue.enc.json');
+      await File(tamperedPath).writeAsString(jsonEncode(encMap));
+      final tamperedPreview = await destBackup.inspectBackupFile(
+        tamperedPath,
+        password: 'Strong#2026',
+      );
+      expect(tamperedPreview.isValid, isFalse);
+      expect(tamperedPreview.wrongPassword, isTrue);
+
+      // CSV formula injection neutralization
+      final now = DateTime(2026, 5, 1);
+      await srcRepo.upsertExam(Exam(
+        id: 'ex_formula',
+        name: '=CMD|calc',
+        organization: '+EVIL',
+        createdAt: now,
+        updatedAt: now,
+      ));
+      final csvMeta = await srcBackup.exportCsv();
+      final formulaCsv = await File(csvMeta.filePath).readAsString();
+      expect(formulaCsv.contains("'=CMD|calc"), isTrue);
+      expect(formulaCsv.contains("'+EVIL"), isTrue);
+    });
+
+    test(
+        'P3: downloadUrlLocally handles valid PDFs, HTML/auth barriers, invalid schemes, and HTTP errors cleanly',
+        () async {
+      final mockClient = MockClient((request) async {
+        final url = request.url.toString();
+        if (url.contains('valid.pdf')) {
+          return http.Response.bytes(
+            utf8.encode('%PDF-1.4\n%PhaseCue\n'),
+            200,
+            headers: {'content-type': 'application/pdf'},
+          );
+        }
+        if (url.contains('auth-locked')) {
+          return http.Response('Unauthorized', 403);
+        }
+        if (url.contains('drive-webpage')) {
+          return http.Response(
+            '<html><body>Sign in</body></html>',
+            200,
+            headers: {'content-type': 'text/html; charset=utf-8'},
+          );
+        }
+        if (url.contains('empty-body')) {
+          return http.Response.bytes(
+            const <int>[],
+            200,
+            headers: {'content-type': 'application/pdf'},
+          );
+        }
+        return http.Response('Not Found', 404);
+      });
+
+      final netStorage = FileStorageService(
+        customRootDir: srcDir.path,
+        httpClient: mockClient,
+      );
+
+      final ok = await netStorage.downloadUrlLocally(
+        url: 'https://example.org/docs/valid.pdf',
+        title: 'UPSC Syllabus',
+        examId: 'ex_dl_1',
+        documentId: 'doc_dl_1',
+      );
+      expect(ok.success, isTrue);
+      expect(ok.mimeType, 'application/pdf');
+      expect(ok.localPath, isNotNull);
+      expect(await File(ok.localPath!).exists(), isTrue);
+
+      final driveAuth = await netStorage.downloadUrlLocally(
+        url: 'https://drive.google.com/file/d/1234567890abcdef/view',
+        title: 'Private Drive',
+        examId: 'ex_dl_1',
+        documentId: 'doc_dl_2',
+      );
+      // Resolved download URL hits MockClient 404 unless matched — verify auth/webpage path explicitly:
+      expect(driveAuth.success, isFalse);
+
+      final forbidden = await netStorage.downloadUrlLocally(
+        url: 'https://example.org/auth-locked',
+        title: 'Locked PDF',
+        examId: 'ex_dl_1',
+        documentId: 'doc_dl_3',
+      );
+      expect(forbidden.success, isFalse);
+      expect(forbidden.requiresAuthOrWebpage, isTrue);
+
+      final htmlGate = await netStorage.downloadUrlLocally(
+        url: 'https://example.org/drive-webpage',
+        title: 'Preview HTML',
+        examId: 'ex_dl_1',
+        documentId: 'doc_dl_4',
+      );
+      expect(htmlGate.success, isFalse);
+      expect(htmlGate.requiresAuthOrWebpage, isTrue);
+
+      final emptyRes = await netStorage.downloadUrlLocally(
+        url: 'https://example.org/empty-body',
+        title: 'Empty PDF',
+        examId: 'ex_dl_1',
+        documentId: 'doc_dl_5',
+      );
+      expect(emptyRes.success, isFalse);
+      expect(emptyRes.errorMessage, contains('empty'));
+
+      final badScheme = await netStorage.downloadUrlLocally(
+        url: 'file:///etc/passwd',
+        title: 'Unsafe',
+        examId: 'ex_dl_1',
+        documentId: 'doc_dl_6',
+      );
+      expect(badScheme.success, isFalse);
+      expect(badScheme.errorMessage, 'Invalid URL.');
     });
   });
 }

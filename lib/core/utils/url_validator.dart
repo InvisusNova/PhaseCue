@@ -40,31 +40,31 @@ abstract final class UrlValidator {
       );
     }
 
-    // Reject dangerous schemes explicitly
+    // Reject non-HTTP(S) schemes before normalising hostless strings.
     final lower = trimmed.toLowerCase();
-    if (lower.startsWith('javascript:') ||
-        lower.startsWith('data:') ||
-        lower.startsWith('file:') ||
-        lower.startsWith('content:')) {
-      return const UrlValidationResult(
-        isValid: false,
-        normalizedUrl: '',
-        provider: ResourceProvider.otherHttps,
-        errorKey: 'urlUnsafeScheme',
-        isHttps: false,
-      );
+    final hasHttpScheme =
+        lower.startsWith('https://') || lower.startsWith('http://');
+    if (!hasHttpScheme) {
+      final explicitScheme = RegExp(r'^([a-z][a-z0-9+.-]*):').firstMatch(lower);
+      if (explicitScheme != null || lower.startsWith('file:')) {
+        return const UrlValidationResult(
+          isValid: false,
+          normalizedUrl: '',
+          provider: ResourceProvider.otherHttps,
+          errorKey: 'urlUnsafeScheme',
+          isHttps: false,
+        );
+      }
     }
 
-    final withScheme = (lower.startsWith('https://') || lower.startsWith('http://'))
-        ? trimmed
-        : 'https://$trimmed';
+    final withScheme = hasHttpScheme ? trimmed : 'https://$trimmed';
 
     final uri = Uri.tryParse(withScheme);
     if (uri == null ||
         !uri.hasScheme ||
         (uri.scheme != 'https' && uri.scheme != 'http') ||
-        uri.host.isEmpty ||
-        !uri.host.contains('.')) {
+        uri.userInfo.isNotEmpty ||
+        !_isValidPublicHost(uri.host)) {
       return const UrlValidationResult(
         isValid: false,
         normalizedUrl: '',
@@ -110,10 +110,13 @@ abstract final class UrlValidator {
         host.endsWith('.sharepoint.com')) {
       return ResourceProvider.oneDrive;
     }
-    if (host.endsWith('.gov.in') ||
+    if (host == 'gov.in' ||
+        host.endsWith('.gov.in') ||
+        host == 'nic.in' ||
         host.endsWith('.nic.in') ||
+        host == 'ac.in' ||
         host.endsWith('.ac.in') ||
-        host.contains('.gov.')) {
+        RegExp(r'\.gov\.[a-z]{2,}$').hasMatch(host)) {
       return ResourceProvider.govPortal;
     }
     if (pathLower.endsWith('.pdf')) {
@@ -131,16 +134,50 @@ abstract final class UrlValidator {
         provider == ResourceProvider.oneDrive;
   }
 
+  static bool _isValidPublicHost(String rawHost) {
+    final host = rawHost.toLowerCase();
+    if (host.isEmpty ||
+        host == 'localhost' ||
+        host.endsWith('.local') ||
+        host.contains(':')) {
+      return false;
+    }
+    final labels = host.split('.');
+    if (labels.length < 2) return false;
+    final labelRe = RegExp(r'^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$');
+    if (labels.any((l) => !labelRe.hasMatch(l))) return false;
+    // Block loopback, link-local, unspecified, and RFC1918 IPv4 hosts.
+    final octets = labels.map(int.tryParse).toList();
+    if (octets.length == 4 && octets.every((o) => o != null)) {
+      final a = octets[0]!;
+      final b = octets[1]!;
+      if (a == 0 ||
+          a == 10 ||
+          a == 127 ||
+          (a == 169 && b == 254) ||
+          (a == 172 && b >= 16 && b <= 31) ||
+          (a == 192 && b == 168)) {
+        return false;
+      }
+      return octets.every((o) => o! >= 0 && o <= 255);
+    }
+    return RegExp(r'^[a-z]{2,}$').hasMatch(labels.last);
+  }
+
   /// Extracts a Google Drive file ID if the URL follows standard share patterns.
   static String? extractGoogleDriveFileId(String url) {
     final uri = Uri.tryParse(url);
     if (uri == null) return null;
-    if (uri.host != 'drive.google.com') return null;
+    final host = uri.host.toLowerCase();
+    if (host != 'drive.google.com' && !host.endsWith('.drive.google.com')) {
+      return null;
+    }
 
     final segments = uri.pathSegments;
     final dIndex = segments.indexOf('d');
     if (dIndex != -1 && dIndex + 1 < segments.length) {
-      return segments[dIndex + 1];
+      final id = segments[dIndex + 1].trim();
+      if (id.isNotEmpty) return id;
     }
     final idParam = uri.queryParameters['id'];
     if (idParam != null && idParam.isNotEmpty) {

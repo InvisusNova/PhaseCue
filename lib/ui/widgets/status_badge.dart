@@ -62,17 +62,20 @@ class StatusBadge extends StatelessWidget {
     required this.color,
     this.icon,
     this.compact = false,
+    this.forceDark,
   });
 
   factory StatusBadge.examStatus(
     String status,
     AppLocalizations l10n, {
     bool compact = false,
+    bool? forceDark,
   }) {
     return StatusBadge(
       label: l10n.statusLabel(status),
       color: StatusStyle.colorForStatus(status),
       compact: compact,
+      forceDark: forceDark,
     );
   }
 
@@ -80,6 +83,7 @@ class StatusBadge extends StatelessWidget {
     String availability,
     AppLocalizations l10n, {
     bool compact = true,
+    bool? forceDark,
   }) {
     final IconData ic;
     switch (availability) {
@@ -98,6 +102,7 @@ class StatusBadge extends StatelessWidget {
       color: StatusStyle.colorForAvailability(availability),
       icon: ic,
       compact: compact,
+      forceDark: forceDark,
     );
   }
 
@@ -105,12 +110,17 @@ class StatusBadge extends StatelessWidget {
   final Color color;
   final IconData? icon;
   final bool compact;
+  final bool? forceDark;
 
   @override
   Widget build(BuildContext context) {
-    final isDark = context.isDark;
-    final fgColor = (!isDark && color.computeLuminance() > 0.32)
-        ? Color.lerp(color, AppColors.lightTextPrimary, 0.45)!
+    final isDark = forceDark ?? context.isDark;
+    final fgColor = !isDark
+        ? Color.lerp(
+            color,
+            AppColors.lightTextPrimary,
+            color.computeLuminance() > 0.35 ? 0.58 : 0.42,
+          )!
         : color;
 
     return Container(
@@ -119,10 +129,10 @@ class StatusBadge extends StatelessWidget {
         vertical: compact ? 3 : 4.5,
       ),
       decoration: BoxDecoration(
-        color: color.withValues(alpha: isDark ? 0.16 : 0.14),
+        color: color.withValues(alpha: isDark ? 0.16 : 0.12),
         borderRadius: BorderRadius.circular(20),
         border: Border.all(
-          color: color.withValues(alpha: isDark ? 0.55 : 0.48),
+          color: color.withValues(alpha: isDark ? 0.55 : 0.45),
           width: 1,
         ),
       ),

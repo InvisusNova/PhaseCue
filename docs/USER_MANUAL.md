@@ -33,14 +33,14 @@
 
 ## 6. Calendar, Reminders, Planner & Analytics
 - **Calendar**: Switch between Monthly, Weekly, Daily Agenda, and Upcoming views; filter by Exam and Event Type; add Custom Events.
-- **Reminders**: Schedule offline local alerts (`30/15/7/3/1/0` days before or custom date/time), toggle reminders on/off, grant notification permissions, send a test alert, and inspect Notification History.
+- **Reminders**: Schedule offline local alerts (`30/15/7/3/1/0` days before or custom date/time), toggle reminders on/off, grant notification permissions, send a test alert, and inspect Notification History with live delivery status badges (`Scheduled`, `Delivered`, `In-App Tracked`, or `Not Scheduled`; Linux displays a notice that only instant alerts are supported by the OS plugin).
 - **Notes & Planner**: Organize pinned/exam-linked Notes, Today's Study Plan with completion counter, and Revision/Goal tasks.
 - **Results & Analytics**: Record your actual scores, section-wise marks, cut-offs, ranks, and qualification status—PhaseCue never invents scores. View Score vs Cut-off bars and Status breakdown charts.
 
 ## 7. Customizable & Native Home-Screen Widgets
 - Open **Widget Management** to design widgets across 10 types (`Single Countdown`, `Top 5 Upcoming`, `Next Exam Countdown`, `Multi-Exam List`, `Calendar`, `Stage Progress`, `Application Deadline`, `Admit Card Countdown`, `Detailed Countdown`, `Exam Status Summary`).
 - Customize Small/Medium/Large size, Dark/Light/Auto theme, Accent color, Countdown format, Layout style, and visible fields while inspecting the **Live Widget Preview**.
-- On **Android** and **iOS**, long-press your home screen and add any PhaseCue widget; data updates automatically when you add/edit exams or switch languages.
+- On **Android** and **iOS**, long-press your home screen and add any PhaseCue widget; widgets support adaptive Dark/Light styling, recompute remaining days automatically after midnight, and deep-link directly to exams or sections when tapped. On **Windows / macOS / Linux**, use the in-app **Desktop Widget Board**; single-instance desktop runners also support opening `phasecue://` links directly in your active window.
 
 ## 8. One-Click English / Hindi Switching
 - Tap **हि / EN** in the top bar or choose **English** / **हिन्दी (Hindi)** in **Settings**.

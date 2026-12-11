@@ -1,11 +1,16 @@
 #include "flutter_window.h"
 
+#include <flutter/standard_method_codec.h>
+
+#include <algorithm>
 #include <optional>
+#include <variant>
 
 #include "flutter/generated_plugin_registrant.h"
 
-FlutterWindow::FlutterWindow(const flutter::DartProject& project)
-    : project_(project) {}
+FlutterWindow::FlutterWindow(const flutter::DartProject& project,
+                             std::string initial_deep_link)
+    : project_(project), pending_deep_link_(std::move(initial_deep_link)) {}
 
 FlutterWindow::~FlutterWindow() {}
 
@@ -25,6 +30,7 @@ bool FlutterWindow::OnCreate() {
     return false;
   }
   RegisterPlugins(flutter_controller_->engine());
+  SetupPlatformChannel();
   SetChildContent(flutter_controller_->view()->GetNativeWindow());
 
   flutter_controller_->engine()->SetNextFrameCallback([&]() {
@@ -39,7 +45,49 @@ bool FlutterWindow::OnCreate() {
   return true;
 }
 
+void FlutterWindow::SetupPlatformChannel() {
+  platform_channel_ =
+      std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
+          flutter_controller_->engine()->messenger(),
+          "com.phasecue.phasecue/platform",
+          &flutter::StandardMethodCodec::GetInstance());
+
+  platform_channel_->SetMethodCallHandler(
+      [this](const flutter::MethodCall<flutter::EncodableValue>& call,
+             std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>>
+                 result) {
+        if (call.method_name() == "getInitialDeepLink") {
+          if (pending_deep_link_.empty()) {
+            result->Success(flutter::EncodableValue());
+          } else {
+            std::string link = std::move(pending_deep_link_);
+            pending_deep_link_.clear();
+            result->Success(flutter::EncodableValue(link));
+          }
+          return;
+        }
+        if (call.method_name() == "setWindowTheme") {
+          const auto* mode = std::get_if<std::string>(call.arguments());
+          if (mode != nullptr) {
+            if (*mode == "light") {
+              SetThemePreference(ThemePreference::kLight);
+            } else if (*mode == "system") {
+              SetThemePreference(ThemePreference::kSystem);
+            } else {
+              SetThemePreference(ThemePreference::kDark);
+            }
+          }
+          result->Success();
+          return;
+        }
+        result->NotImplemented();
+      });
+}
+
 void FlutterWindow::OnDestroy() {
+  if (platform_channel_) {
+    platform_channel_.reset();
+  }
   if (flutter_controller_) {
     flutter_controller_ = nullptr;
   }
@@ -62,8 +110,36 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
   }
 
   switch (message) {
+    case WM_COPYDATA: {
+      const auto* cds = reinterpret_cast<const COPYDATASTRUCT*>(lparam);
+      if (cds != nullptr && cds->dwData == kPhaseCueCopyDataDeepLinkId &&
+          cds->lpData != nullptr && cds->cbData > 0 && cds->cbData <= 4096) {
+        std::string payload(static_cast<const char*>(cds->lpData),
+                            cds->cbData);
+        while (!payload.empty() && payload.back() == '\0') {
+          payload.pop_back();
+        }
+        if (::IsIconic(hwnd)) {
+          ::ShowWindow(hwnd, SW_RESTORE);
+        }
+        ::SetForegroundWindow(hwnd);
+        if (!payload.empty()) {
+          if (platform_channel_) {
+            platform_channel_->InvokeMethod(
+                "onDeepLink",
+                std::make_unique<flutter::EncodableValue>(payload));
+          } else {
+            pending_deep_link_ = std::move(payload);
+          }
+        }
+        return TRUE;
+      }
+      break;
+    }
     case WM_FONTCHANGE:
-      flutter_controller_->engine()->ReloadSystemFonts();
+      if (flutter_controller_ && flutter_controller_->engine()) {
+        flutter_controller_->engine()->ReloadSystemFonts();
+      }
       break;
   }
 

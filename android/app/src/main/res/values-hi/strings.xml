@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">PhaseCue</string>
+    <string name="widget_top5_label">PhaseCue शीर्ष 5 आगामी परीक्षाएँ</string>
+    <string name="widget_countdown_label">PhaseCue परीक्षा उल्टी गिनती</string>
+    <string name="widget_calendar_label">PhaseCue कैलेंडर सारांश</string>
+    <string name="widget_progress_label">PhaseCue चरण प्रगति</string>
+    <string name="widget_top5_desc">शीर्ष 5 आगामी परीक्षाएँ (स्वतः क्रमित)</string>
+    <string name="widget_countdown_desc">अगली परीक्षा लाइव उल्टी गिनती</string>
+    <string name="widget_calendar_desc">परीक्षा कैलेंडर और स्थिति सारांश</string>
+    <string name="widget_progress_desc">परीक्षा चरण प्रगति ट्रैकर</string>
+</resources>

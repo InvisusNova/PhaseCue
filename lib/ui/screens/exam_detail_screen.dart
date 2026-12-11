@@ -121,18 +121,18 @@ class _ExamDetailScreenState extends State<ExamDetailScreen>
               } else if (action == 'delete') {
                 final ok = await showDialog<bool>(
                   context: context,
-                  builder: (_) => AlertDialog(
+                  builder: (ctx) => AlertDialog(
                     title: Text(l10n.tr('deleteExamConfirmTitle')),
                     content: Text(l10n.tr('deleteExamConfirmBody')),
                     actions: [
                       TextButton(
-                        onPressed: () => Navigator.pop(context, false),
+                        onPressed: () => Navigator.pop(ctx, false),
                         child: Text(l10n.tr('cancel')),
                       ),
                       FilledButton(
                         style: FilledButton.styleFrom(
                             backgroundColor: AppColors.cancelled),
-                        onPressed: () => Navigator.pop(context, true),
+                        onPressed: () => Navigator.pop(ctx, true),
                         child: Text(l10n.tr('delete')),
                       ),
                     ],
@@ -163,7 +163,7 @@ class _ExamDetailScreenState extends State<ExamDetailScreen>
                 value: 'delete',
                 child: Text(
                   l10n.tr('delete'),
-                  style: const TextStyle(color: AppColors.cancelled),
+                  style: TextStyle(color: context.pcDangerText),
                 ),
               ),
             ],
@@ -175,7 +175,7 @@ class _ExamDetailScreenState extends State<ExamDetailScreen>
           tabAlignment: MediaQuery.sizeOf(context).width < 600
               ? TabAlignment.start
               : TabAlignment.fill,
-          indicatorColor: AppColors.electricViolet,
+          indicatorColor: context.pcPrimary,
           tabs: [
             Tab(text: l10n.tr('tabOverview')),
             Tab(text: '${l10n.tr('tabStages')} (${stages.length})'),
@@ -268,15 +268,18 @@ class _ExamDetailScreenState extends State<ExamDetailScreen>
               children: [
                 _InfoRow(l10n.tr('organization'), exam.organization),
                 _InfoRow(l10n.tr('departmentLabel'), exam.department),
-                _InfoRow(l10n.tr('category'), exam.category),
-                _InfoRow(l10n.tr('examTypeLabel'), exam.examType),
+                _InfoRow(l10n.tr('category'),
+                    l10n.examCategoryLabel(exam.category)),
+                _InfoRow(l10n.tr('examTypeLabel'),
+                    l10n.examTypeLabel(exam.examType)),
                 _InfoRow(l10n.tr('advtNumberLabel'), exam.advtNumber),
                 _InfoRow(l10n.tr('notificationNumberLabel'),
                     exam.notificationNumber),
-                _InfoRow(
-                  l10n.tr('applicationPeriod'),
-                  '${DateFormatter.formatDate(exam.appStartDate, l10n)} — ${DateFormatter.formatDate(exam.appLastDate, l10n)}',
-                ),
+                if (exam.appStartDate != null || exam.appLastDate != null)
+                  _InfoRow(
+                    l10n.tr('applicationPeriod'),
+                    '${DateFormatter.formatDate(exam.appStartDate, l10n)} — ${DateFormatter.formatDate(exam.appLastDate, l10n)}',
+                  ),
                 _InfoRow(
                   l10n.tr('examDate'),
                   DateFormatter.formatDate(exam.examDate, l10n),
@@ -294,8 +297,8 @@ class _ExamDetailScreenState extends State<ExamDetailScreen>
                         style: Theme.of(context).textTheme.bodySmall),
                     subtitle: Text(
                       exam.officialWebsite,
-                      style: const TextStyle(
-                        color: AppColors.electricViolet,
+                      style: TextStyle(
+                        color: context.pcPrimary,
                         decoration: TextDecoration.underline,
                       ),
                     ),
@@ -352,8 +355,8 @@ class _ExamDetailScreenState extends State<ExamDetailScreen>
                   ...history.map((h) => ListTile(
                         dense: true,
                         contentPadding: EdgeInsets.zero,
-                        leading: const Icon(Icons.history_rounded,
-                            color: AppColors.gold),
+                        leading: Icon(Icons.history_rounded,
+                            color: context.pcGoldText),
                         title: Text(
                           '${DateFormatter.formatDate(h.previousDate, l10n)} → ${DateFormatter.formatDate(h.newDate, l10n)}',
                         ),
@@ -426,10 +429,13 @@ class _ExamDetailScreenState extends State<ExamDetailScreen>
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Text(
-                    l10n.tr('multiStageTimeline'),
-                    style: Theme.of(context).textTheme.titleMedium,
+                  Expanded(
+                    child: Text(
+                      l10n.tr('multiStageTimeline'),
+                      style: Theme.of(context).textTheme.titleMedium,
+                    ),
                   ),
+                  const SizedBox(width: 8),
                   Text(
                     '$completedCount / ${stages.length}',
                     style: TextStyle(
@@ -445,8 +451,8 @@ class _ExamDetailScreenState extends State<ExamDetailScreen>
                 minHeight: 8,
                 borderRadius: BorderRadius.circular(8),
                 backgroundColor: context.pcElevated,
-                valueColor: const AlwaysStoppedAnimation<Color>(
-                  AppColors.electricViolet,
+                valueColor: AlwaysStoppedAnimation<Color>(
+                  context.pcPrimary,
                 ),
               ),
               const SizedBox(height: 12),
@@ -496,9 +502,9 @@ class _ExamDetailScreenState extends State<ExamDetailScreen>
                 ? CountdownBreakdown.compute(st.stageDate!).calendarDaysRemaining
                 : null;
             final dotColor = st.isCompleted
-                ? AppColors.confirmed
+                ? context.pcSuccessText
                 : (cDays != null && cDays >= 0
-                    ? AppColors.electricViolet
+                    ? context.pcPrimary
                     : AppColors.dateAwaited);
 
             return IntrinsicHeight(
@@ -618,7 +624,7 @@ class _ExamDetailScreenState extends State<ExamDetailScreen>
                                       ? Icons.check_box_rounded
                                       : Icons.check_box_outline_blank_rounded,
                                   size: 19,
-                                  color: AppColors.confirmed,
+                                  color: context.pcSuccessText,
                                 ),
                                 onPressed: () => store.toggleStageCompleted(st),
                               ),
@@ -655,8 +661,8 @@ class _ExamDetailScreenState extends State<ExamDetailScreen>
                               IconButton(
                                 visualDensity: VisualDensity.compact,
                                 tooltip: l10n.tr('delete'),
-                                icon: const Icon(Icons.delete_outline_rounded,
-                                    size: 18, color: AppColors.cancelled),
+                                icon: Icon(Icons.delete_outline_rounded,
+                                    size: 18, color: context.pcDangerText),
                                 onPressed: () => store.deleteStage(st.id),
                               ),
                             ],
@@ -701,8 +707,7 @@ class _ExamDetailScreenState extends State<ExamDetailScreen>
               Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  const Icon(Icons.link_rounded,
-                      color: AppColors.electricViolet),
+                  Icon(Icons.link_rounded, color: context.pcPrimary),
                   const SizedBox(width: 8),
                   Flexible(
                     child: Text(
@@ -784,7 +789,7 @@ class _ExamDetailScreenState extends State<ExamDetailScreen>
                             res.isFavorite
                                 ? Icons.star_rounded
                                 : Icons.star_outline_rounded,
-                            color: res.isFavorite ? AppColors.gold : null,
+                            color: res.isFavorite ? context.pcGoldText : null,
                             size: 20,
                           ),
                           onPressed: () => store.saveResource(
@@ -875,8 +880,8 @@ class _ExamDetailScreenState extends State<ExamDetailScreen>
                         ),
                         IconButton(
                           tooltip: l10n.tr('delete'),
-                          icon: const Icon(Icons.delete_outline_rounded,
-                              size: 18, color: AppColors.cancelled),
+                          icon: Icon(Icons.delete_outline_rounded,
+                              size: 18, color: context.pcDangerText),
                           onPressed: () => store.deleteResource(res.id),
                         ),
                       ],
@@ -910,7 +915,8 @@ class _ExamDetailScreenState extends State<ExamDetailScreen>
                 Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    const Icon(Icons.folder_zip_rounded, color: AppColors.gold),
+                    Icon(Icons.folder_zip_rounded,
+                        color: context.pcGoldText),
                     const SizedBox(width: 8),
                     Flexible(
                       child: Text(
@@ -962,7 +968,7 @@ class _ExamDetailScreenState extends State<ExamDetailScreen>
                                   doc.isPdf
                                       ? Icons.picture_as_pdf_rounded
                                       : Icons.insert_drive_file_rounded,
-                                  color: AppColors.confirmed,
+                                  color: context.pcSuccessText,
                                 ),
                                 const SizedBox(width: 10),
                                 Expanded(
@@ -980,7 +986,7 @@ class _ExamDetailScreenState extends State<ExamDetailScreen>
                                       ),
                                       const SizedBox(height: 2),
                                       Text(
-                                        '${l10n.documentCategoryLabel(doc.category)} • ${(doc.fileSizeBytes / 1024).toStringAsFixed(1)} KB',
+                                        '${l10n.documentCategoryLabel(doc.category)} • ${(doc.fileSizeBytes / 1024).toStringAsFixed(1)} ${l10n.tr('unitKb')}',
                                         style: Theme.of(context)
                                             .textTheme
                                             .bodySmall,
@@ -1007,8 +1013,8 @@ class _ExamDetailScreenState extends State<ExamDetailScreen>
                                 ),
                                 IconButton(
                                   visualDensity: VisualDensity.compact,
-                                  icon: const Icon(Icons.delete_outline_rounded,
-                                      size: 18, color: AppColors.cancelled),
+                                  icon: Icon(Icons.delete_outline_rounded,
+                                      size: 18, color: context.pcDangerText),
                                   onPressed: () => store.deleteDocument(doc),
                                 ),
                               ],
@@ -1112,8 +1118,8 @@ class _ExamDetailScreenState extends State<ExamDetailScreen>
                         title: Text(n.title),
                         subtitle: Text(n.content),
                         trailing: IconButton(
-                          icon: const Icon(Icons.delete_outline_rounded,
-                              color: AppColors.cancelled),
+                          icon: Icon(Icons.delete_outline_rounded,
+                              color: context.pcDangerText),
                           onPressed: () => store.deleteNote(n.id),
                         ),
                       ),
@@ -1143,17 +1149,17 @@ class _ExamDetailScreenState extends State<ExamDetailScreen>
       if (result.requiresAuthOrWebpage) {
         await showDialog<void>(
           context: context,
-          builder: (_) => AlertDialog(
+          builder: (ctx) => AlertDialog(
             title: Text(l10n.tr('saveFileLocally')),
             content: Text(l10n.tr('savedLocallyAuthRequired')),
             actions: [
               TextButton(
-                onPressed: () => Navigator.pop(context),
+                onPressed: () => Navigator.pop(ctx),
                 child: Text(l10n.tr('close')),
               ),
               FilledButton(
                 onPressed: () {
-                  Navigator.pop(context);
+                  Navigator.pop(ctx);
                   _launcher.openUrl(res.url);
                 },
                 child: Text(l10n.tr('openResource')),
@@ -1170,6 +1176,11 @@ class _ExamDetailScreenState extends State<ExamDetailScreen>
         return;
       }
 
+      final previousDoc = res.localDocumentId != null
+          ? store.documents
+              .where((d) => d.id == res.localDocumentId)
+              .firstOrNull
+          : null;
       final doc = LocalDocument(
         id: docId,
         examId: res.examId,
@@ -1188,6 +1199,9 @@ class _ExamDetailScreenState extends State<ExamDetailScreen>
         localFilePath: result.localPath,
         localDocumentId: doc.id,
       ));
+      if (previousDoc != null && previousDoc.id != doc.id) {
+        await store.deleteDocument(previousDoc);
+      }
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text(l10n.tr('savedLocallySuccess'))),
@@ -1208,7 +1222,7 @@ class _ExamDetailScreenState extends State<ExamDetailScreen>
         LocalDocument(
           id: docId ?? _uuid.v4(),
           examId: widget.examId,
-          title: 'Document',
+          title: store.l10n.tr('defaultDocumentTitle'),
           category: 'otherDocuments',
           filePath: path,
           fileName: path.split(RegExp(r'[/\\]')).last,
@@ -1234,77 +1248,51 @@ class _ExamDetailScreenState extends State<ExamDetailScreen>
     final srcPath = pf.path;
     if (srcPath == null) return;
 
-    String category = ExamConstants.documentCategories.first;
-    final titleCtrl = TextEditingController(text: pf.name);
-
     if (!context.mounted) return;
-    final ok = await showDialog<bool>(
+    final dialogRes = await showDialog<({String title, String category})>(
       context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDlg) => AlertDialog(
-          title: Text(l10n.tr('attachLocalFile')),
-          content: SizedBox(
-            width: ResponsiveLayout.dialogWidth(ctx, max: 440),
-            child: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  TextField(
-                    controller: titleCtrl,
-                    decoration:
-                        InputDecoration(labelText: l10n.tr('resourceTitle')),
-                  ),
-                  const SizedBox(height: 10),
-                  DropdownButtonFormField<String>(
-                    initialValue: category,
-                    isExpanded: true,
-                    decoration: InputDecoration(labelText: l10n.tr('category')),
-                    items: ExamConstants.documentCategories
-                        .map((c) => DropdownMenuItem(
-                              value: c,
-                              child: Text(l10n.documentCategoryLabel(c)),
-                            ))
-                        .toList(),
-                    onChanged: (v) => setDlg(() => category = v ?? category),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: Text(l10n.tr('cancel')),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(ctx, true),
-              child: Text(l10n.tr('save')),
-            ),
-          ],
-        ),
+      builder: (_) => _ExamAttachDocDialog(
+        l10n: l10n,
+        initialTitle: pf.name,
+        initialCategory: ExamConstants.documentCategories.first,
       ),
     );
-    if (ok != true) return;
+    if (dialogRes == null) return;
 
-    final docId = _uuid.v4();
-    final saved = await store.fileStorage.importLocalFile(
-      sourcePath: srcPath,
-      examId: examId,
-      documentId: docId,
-    );
-    if (!saved.success || saved.localPath == null) return;
+    try {
+      final docId = _uuid.v4();
+      final saved = await store.fileStorage.importLocalFile(
+        sourcePath: srcPath,
+        examId: examId,
+        documentId: docId,
+      );
+      if (!saved.success || saved.localPath == null) {
+        if (context.mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text(l10n.tr('fileImportFailed'))),
+          );
+        }
+        return;
+      }
 
-    await store.saveDocument(LocalDocument(
-      id: docId,
-      examId: examId,
-      title: titleCtrl.text.trim().isEmpty ? pf.name : titleCtrl.text.trim(),
-      category: category,
-      filePath: saved.localPath!,
-      fileName: saved.fileName ?? pf.name,
-      mimeType: saved.mimeType ?? 'application/pdf',
-      fileSizeBytes: saved.sizeBytes,
-      createdAt: DateTime.now(),
-    ));
+      await store.saveDocument(LocalDocument(
+        id: docId,
+        examId: examId,
+        title: dialogRes.title.isEmpty ? pf.name : dialogRes.title,
+        category: dialogRes.category,
+        filePath: saved.localPath!,
+        fileName: saved.fileName ?? pf.name,
+        mimeType: saved.mimeType ?? 'application/pdf',
+        fileSizeBytes: saved.sizeBytes,
+        createdAt: DateTime.now(),
+      ));
+    } catch (_) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(l10n.tr('fileImportFailed'))),
+        );
+      }
+    }
   }
 
   Future<void> _openStageEditor(
@@ -1315,91 +1303,25 @@ class _ExamDetailScreenState extends State<ExamDetailScreen>
     ExamStage? existing,
   }) async {
     final l10n = store.l10n;
-    final titleCtrl = TextEditingController(text: existing?.title ?? '');
-    final timeCtrl = TextEditingController(text: existing?.stageTime ?? '');
-    final venueCtrl = TextEditingController(text: existing?.venue ?? '');
-    final notesCtrl = TextEditingController(text: existing?.notes ?? '');
-    DateTime? date = existing?.stageDate;
-
-    final ok = await showDialog<bool>(
+    final edited = await showDialog<ExamStage>(
       context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDlg) => AlertDialog(
-          title: Text(
-              existing == null ? l10n.tr('addStage') : l10n.tr('editStage')),
-          content: SizedBox(
-            width: ResponsiveLayout.dialogWidth(ctx, max: 460),
-            child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                TextField(
-                  controller: titleCtrl,
-                  decoration: InputDecoration(labelText: l10n.tr('stageTitle')),
-                ),
-                const SizedBox(height: 10),
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: Text(l10n.tr('stageDate')),
-                  subtitle: Text(DateFormatter.formatDate(date, l10n)),
-                  trailing: const Icon(Icons.calendar_month_rounded),
-                  onTap: () async {
-                    final p = await showDatePicker(
-                      context: ctx,
-                      initialDate: date ?? DateTime.now(),
-                      firstDate: DateTime(2015),
-                      lastDate: DateTime(2040),
-                    );
-                    if (p != null) setDlg(() => date = p);
-                  },
-                ),
-                TextField(
-                  controller: timeCtrl,
-                  decoration: InputDecoration(labelText: l10n.tr('stageTime')),
-                ),
-                const SizedBox(height: 8),
-                TextField(
-                  controller: venueCtrl,
-                  decoration: InputDecoration(labelText: l10n.tr('stageVenue')),
-                ),
-                const SizedBox(height: 8),
-                TextField(
-                  controller: notesCtrl,
-                  maxLines: 2,
-                  decoration: InputDecoration(labelText: l10n.tr('stageNotes')),
-                ),
-              ],
-            ),
-          ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: Text(l10n.tr('cancel')),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(ctx, true),
-              child: Text(l10n.tr('save')),
-            ),
-          ],
-        ),
+      builder: (_) => _StageEditorDialog(
+        l10n: l10n,
+        uuid: _uuid,
+        examId: examId,
+        order: order,
+        existing: existing,
       ),
     );
-
-    if (ok == true && titleCtrl.text.trim().isNotEmpty) {
-      await store.saveStage(ExamStage(
-        id: existing?.id ?? _uuid.v4(),
-        examId: examId,
-        title: titleCtrl.text.trim(),
-        stageOrder: existing?.stageOrder ?? order,
-        stageDate: date,
-        stageTime: timeCtrl.text.trim(),
-        venue: venueCtrl.text.trim(),
-        notes: notesCtrl.text.trim(),
-        isCompleted: existing?.isCompleted ?? false,
-        completedAt: existing?.completedAt,
-        createdAt: existing?.createdAt ?? DateTime.now(),
-      ));
+    if (edited == null) return;
+    try {
+      await store.saveStage(edited);
+    } catch (_) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(l10n.tr('errorGeneric'))),
+        );
+      }
     }
   }
 
@@ -1468,54 +1390,27 @@ class _ExamDetailScreenState extends State<ExamDetailScreen>
     String examId,
     AppLocalizations l10n,
   ) async {
-    final titleCtrl = TextEditingController();
-    final contentCtrl = TextEditingController();
-    final ok = await showDialog<bool>(
+    final result = await showDialog<({String title, String content})>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(l10n.tr('addNote')),
-        content: SizedBox(
-          width: ResponsiveLayout.dialogWidth(ctx, max: 440),
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                TextField(
-                  controller: titleCtrl,
-                  decoration: InputDecoration(labelText: l10n.tr('noteTitle')),
-                ),
-                const SizedBox(height: 8),
-                TextField(
-                  controller: contentCtrl,
-                  maxLines: 4,
-                  decoration: InputDecoration(labelText: l10n.tr('noteContent')),
-                ),
-              ],
-            ),
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: Text(l10n.tr('cancel')),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            child: Text(l10n.tr('save')),
-          ),
-        ],
-      ),
+      builder: (_) => _ExamNoteDialog(l10n: l10n),
     );
-    if (ok == true && titleCtrl.text.trim().isNotEmpty) {
+    if (result == null) return;
+    try {
       final now = DateTime.now();
       await store.saveNote(NoteItem(
         id: _uuid.v4(),
         examId: examId,
-        title: titleCtrl.text.trim(),
-        content: contentCtrl.text.trim(),
+        title: result.title,
+        content: result.content,
         createdAt: now,
         updatedAt: now,
       ));
+    } catch (_) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(l10n.tr('errorGeneric'))),
+        );
+      }
     }
   }
 
@@ -1579,6 +1474,307 @@ class _InfoRow extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+class _ExamAttachDocDialog extends StatefulWidget {
+  const _ExamAttachDocDialog({
+    required this.l10n,
+    required this.initialTitle,
+    required this.initialCategory,
+  });
+
+  final AppLocalizations l10n;
+  final String initialTitle;
+  final String initialCategory;
+
+  @override
+  State<_ExamAttachDocDialog> createState() => _ExamAttachDocDialogState();
+}
+
+class _ExamAttachDocDialogState extends State<_ExamAttachDocDialog> {
+  late final TextEditingController _titleCtrl;
+  late String _category;
+
+  @override
+  void initState() {
+    super.initState();
+    _titleCtrl = TextEditingController(text: widget.initialTitle);
+    _category = ExamConstants.documentCategories.contains(widget.initialCategory)
+        ? widget.initialCategory
+        : ExamConstants.documentCategories.first;
+  }
+
+  @override
+  void dispose() {
+    _titleCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = widget.l10n;
+    return AlertDialog(
+      title: Text(l10n.tr('attachLocalFile')),
+      content: SizedBox(
+        width: ResponsiveLayout.dialogWidth(context, max: 440),
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                controller: _titleCtrl,
+                decoration: InputDecoration(labelText: l10n.tr('resourceTitle')),
+              ),
+              const SizedBox(height: 10),
+              DropdownButtonFormField<String>(
+                key: ValueKey('exam_attach_cat_$_category'),
+                initialValue: _category,
+                isExpanded: true,
+                decoration: InputDecoration(labelText: l10n.tr('category')),
+                items: ExamConstants.documentCategories
+                    .map((c) => DropdownMenuItem(
+                          value: c,
+                          child: Text(l10n.documentCategoryLabel(c)),
+                        ))
+                    .toList(),
+                onChanged: (v) {
+                  if (v != null) setState(() => _category = v);
+                },
+              ),
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: Text(l10n.tr('cancel')),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.pop(context, (
+            title: _titleCtrl.text.trim(),
+            category: _category,
+          )),
+          child: Text(l10n.tr('save')),
+        ),
+      ],
+    );
+  }
+}
+
+class _StageEditorDialog extends StatefulWidget {
+  const _StageEditorDialog({
+    required this.l10n,
+    required this.uuid,
+    required this.examId,
+    required this.order,
+    this.existing,
+  });
+
+  final AppLocalizations l10n;
+  final Uuid uuid;
+  final String examId;
+  final int order;
+  final ExamStage? existing;
+
+  @override
+  State<_StageEditorDialog> createState() => _StageEditorDialogState();
+}
+
+class _StageEditorDialogState extends State<_StageEditorDialog> {
+  late final TextEditingController _titleCtrl;
+  late final TextEditingController _timeCtrl;
+  late final TextEditingController _venueCtrl;
+  late final TextEditingController _notesCtrl;
+  DateTime? _date;
+  String? _titleError;
+
+  @override
+  void initState() {
+    super.initState();
+    _titleCtrl = TextEditingController(text: widget.existing?.title ?? '');
+    _timeCtrl = TextEditingController(text: widget.existing?.stageTime ?? '');
+    _venueCtrl = TextEditingController(text: widget.existing?.venue ?? '');
+    _notesCtrl = TextEditingController(text: widget.existing?.notes ?? '');
+    _date = widget.existing?.stageDate;
+  }
+
+  @override
+  void dispose() {
+    _titleCtrl.dispose();
+    _timeCtrl.dispose();
+    _venueCtrl.dispose();
+    _notesCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = widget.l10n;
+    return AlertDialog(
+      title: Text(
+          widget.existing == null ? l10n.tr('addStage') : l10n.tr('editStage')),
+      content: SizedBox(
+        width: ResponsiveLayout.dialogWidth(context, max: 460),
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                controller: _titleCtrl,
+                decoration: InputDecoration(
+                  labelText: l10n.tr('stageTitle'),
+                  errorText: _titleError,
+                ),
+                onChanged: (_) {
+                  if (_titleError != null) setState(() => _titleError = null);
+                },
+              ),
+              const SizedBox(height: 10),
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                title: Text(l10n.tr('stageDate')),
+                subtitle: Text(DateFormatter.formatDate(_date, l10n)),
+                trailing: const Icon(Icons.calendar_month_rounded),
+                onTap: () async {
+                  final p = await showDatePicker(
+                    context: context,
+                    initialDate: _date ?? DateTime.now(),
+                    firstDate: DateTime(2015),
+                    lastDate: DateTime(2040),
+                  );
+                  if (p != null && mounted) setState(() => _date = p);
+                },
+              ),
+              TextField(
+                controller: _timeCtrl,
+                decoration: InputDecoration(labelText: l10n.tr('stageTime')),
+              ),
+              const SizedBox(height: 8),
+              TextField(
+                controller: _venueCtrl,
+                decoration: InputDecoration(labelText: l10n.tr('stageVenue')),
+              ),
+              const SizedBox(height: 8),
+              TextField(
+                controller: _notesCtrl,
+                maxLines: 2,
+                decoration: InputDecoration(labelText: l10n.tr('stageNotes')),
+              ),
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: Text(l10n.tr('cancel')),
+        ),
+        FilledButton(
+          onPressed: () {
+            final title = _titleCtrl.text.trim();
+            if (title.isEmpty) {
+              setState(() => _titleError = l10n.tr('titleRequired'));
+              return;
+            }
+            Navigator.pop(
+              context,
+              ExamStage(
+                id: widget.existing?.id ?? widget.uuid.v4(),
+                examId: widget.examId,
+                title: title,
+                stageOrder: widget.existing?.stageOrder ?? widget.order,
+                stageDate: _date,
+                stageTime: _timeCtrl.text.trim(),
+                venue: _venueCtrl.text.trim(),
+                notes: _notesCtrl.text.trim(),
+                isCompleted: widget.existing?.isCompleted ?? false,
+                completedAt: widget.existing?.completedAt,
+                createdAt: widget.existing?.createdAt ?? DateTime.now(),
+              ),
+            );
+          },
+          child: Text(l10n.tr('save')),
+        ),
+      ],
+    );
+  }
+}
+
+class _ExamNoteDialog extends StatefulWidget {
+  const _ExamNoteDialog({required this.l10n});
+
+  final AppLocalizations l10n;
+
+  @override
+  State<_ExamNoteDialog> createState() => _ExamNoteDialogState();
+}
+
+class _ExamNoteDialogState extends State<_ExamNoteDialog> {
+  final _titleCtrl = TextEditingController();
+  final _contentCtrl = TextEditingController();
+  String? _titleError;
+
+  @override
+  void dispose() {
+    _titleCtrl.dispose();
+    _contentCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = widget.l10n;
+    return AlertDialog(
+      title: Text(l10n.tr('addNote')),
+      content: SizedBox(
+        width: ResponsiveLayout.dialogWidth(context, max: 440),
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                controller: _titleCtrl,
+                decoration: InputDecoration(
+                  labelText: l10n.tr('noteTitle'),
+                  errorText: _titleError,
+                ),
+                onChanged: (_) {
+                  if (_titleError != null) setState(() => _titleError = null);
+                },
+              ),
+              const SizedBox(height: 8),
+              TextField(
+                controller: _contentCtrl,
+                maxLines: 4,
+                decoration: InputDecoration(labelText: l10n.tr('noteContent')),
+              ),
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: Text(l10n.tr('cancel')),
+        ),
+        FilledButton(
+          onPressed: () {
+            final title = _titleCtrl.text.trim();
+            if (title.isEmpty) {
+              setState(() => _titleError = l10n.tr('titleRequired'));
+              return;
+            }
+            Navigator.pop(context, (
+              title: title,
+              content: _contentCtrl.text.trim(),
+            ));
+          },
+          child: Text(l10n.tr('save')),
+        ),
+      ],
     );
   }
 }

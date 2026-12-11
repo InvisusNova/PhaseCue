@@ -216,7 +216,9 @@ class _BackupRestoreScreenState extends State<BackupRestoreScreen> {
                       b.isEncrypted
                           ? Icons.enhanced_encryption_rounded
                           : Icons.archive_outlined,
-                      color: b.isEncrypted ? AppColors.gold : AppColors.lavender,
+                      color: b.isEncrypted
+                          ? context.pcGoldText
+                          : context.pcAccentText,
                     ),
                     title: Text(
                       b.fileName,
@@ -227,11 +229,19 @@ class _BackupRestoreScreenState extends State<BackupRestoreScreen> {
                       '${b.format.toUpperCase()} • ${b.examCount} ${l10n.tr('totalExams')} • ${DateFormatter.formatDateTime(b.createdAt, l10n)}',
                     ),
                     trailing: IconButton(
+                      tooltip: l10n.tr('shareLink'),
                       icon: const Icon(Icons.share_outlined),
-                      onPressed: () => _launcher.shareLocalFile(
-                        filePath: b.filePath,
-                        subject: b.fileName,
-                      ),
+                      onPressed: () async {
+                        final shared = await _launcher.shareLocalFile(
+                          filePath: b.filePath,
+                          subject: b.fileName,
+                        );
+                        if (!shared && context.mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(content: Text(l10n.tr('errorGeneric'))),
+                          );
+                        }
+                      },
                     ),
                   ),
                 )),
@@ -273,6 +283,12 @@ class _BackupRestoreScreenState extends State<BackupRestoreScreen> {
 
   Future<void> _createBackup(
       PhaseCueStore store, AppLocalizations l10n) async {
+    if (_exportSelectedOnly && _selectedExamIds.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(l10n.tr('selectAtLeastOneExam'))),
+      );
+      return;
+    }
     if (_encrypt && _passwordCtrl.text.isEmpty && _format != 'csv') {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(l10n.tr('backupPasswordHint'))),
@@ -311,6 +327,12 @@ class _BackupRestoreScreenState extends State<BackupRestoreScreen> {
         filePath: meta.filePath,
         subject: meta.fileName,
       );
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(l10n.tr('errorGeneric'))),
+        );
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -318,13 +340,13 @@ class _BackupRestoreScreenState extends State<BackupRestoreScreen> {
 
   Future<void> _restoreBackup(
       PhaseCueStore store, AppLocalizations l10n) async {
-    final pf = await FilePicker.pickFile();
-    if (pf == null) return;
-    final path = pf.path;
-    if (path == null) return;
-
     setState(() => _busy = true);
     try {
+      final pf = await FilePicker.pickFile();
+      if (pf == null) return;
+      final path = pf.path;
+      if (path == null) return;
+
       var preview = await store.backupService.inspectBackupFile(path);
 
       if (preview.needsPassword && mounted) {
@@ -351,35 +373,21 @@ class _BackupRestoreScreenState extends State<BackupRestoreScreen> {
 
       if (!mounted) return;
       await _showImportPreviewDialog(context, store, preview, l10n);
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(l10n.tr('errorGeneric'))),
+        );
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
   }
 
-  Future<String?> _promptPassword(AppLocalizations l10n) async {
-    final ctrl = TextEditingController();
+  Future<String?> _promptPassword(AppLocalizations l10n) {
     return showDialog<String>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(l10n.tr('backupPassword')),
-        content: TextField(
-          controller: ctrl,
-          obscureText: true,
-          autofocus: true,
-          decoration:
-              InputDecoration(labelText: l10n.tr('backupPasswordHint')),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: Text(l10n.tr('cancel')),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx, ctrl.text),
-            child: Text(l10n.tr('confirm')),
-          ),
-        ],
-      ),
+      builder: (_) => _BackupPasswordDialog(l10n: l10n),
     );
   }
 
@@ -425,9 +433,9 @@ class _BackupRestoreScreenState extends State<BackupRestoreScreen> {
                         children: [
                           Text(
                             '${l10n.tr('duplicateCheck')}: ${preview.duplicateExamIds.length} ${l10n.tr('duplicatesFound')}',
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontWeight: FontWeight.w700,
-                              color: AppColors.gold,
+                              color: context.pcGoldText,
                             ),
                           ),
                           const SizedBox(height: 4),
@@ -475,16 +483,67 @@ class _BackupRestoreScreenState extends State<BackupRestoreScreen> {
     );
 
     if (confirmed == true) {
-      await store.applyBackupRestore(
-        bundle,
-        replaceExisting: replaceExisting,
-        duplicateExamIds: preview.duplicateExamIds,
-      );
-      if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(l10n.tr('restoreSuccess'))),
+      try {
+        await store.applyBackupRestore(
+          bundle,
+          replaceExisting: replaceExisting,
+          duplicateExamIds: preview.duplicateExamIds,
         );
+        if (context.mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text(l10n.tr('restoreSuccess'))),
+          );
+        }
+      } catch (_) {
+        if (context.mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text(l10n.tr('errorGeneric'))),
+          );
+        }
       }
     }
+  }
+}
+
+class _BackupPasswordDialog extends StatefulWidget {
+  const _BackupPasswordDialog({required this.l10n});
+
+  final AppLocalizations l10n;
+
+  @override
+  State<_BackupPasswordDialog> createState() => _BackupPasswordDialogState();
+}
+
+class _BackupPasswordDialogState extends State<_BackupPasswordDialog> {
+  final _ctrl = TextEditingController();
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: Text(widget.l10n.tr('backupPassword')),
+      content: TextField(
+        controller: _ctrl,
+        obscureText: true,
+        autofocus: true,
+        decoration:
+            InputDecoration(labelText: widget.l10n.tr('backupPasswordHint')),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: Text(widget.l10n.tr('cancel')),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.pop(context, _ctrl.text),
+          child: Text(widget.l10n.tr('confirm')),
+        ),
+      ],
+    );
   }
 }

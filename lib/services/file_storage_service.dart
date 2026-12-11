@@ -28,9 +28,11 @@ class SavedLocalFileResult {
 
 /// Manages PhaseCue's local private attachment storage for offline access.
 class FileStorageService {
-  FileStorageService({this.customRootDir});
+  FileStorageService({this.customRootDir, http.Client? httpClient})
+      : _httpClient = httpClient ?? http.Client();
 
   final String? customRootDir;
+  final http.Client _httpClient;
 
   Future<Directory> _rootDir() async {
     if (customRootDir != null) {
@@ -56,9 +58,38 @@ class FileStorageService {
     return dir.path;
   }
 
-  String _sanitizeFileName(String name) {
-    final cleaned = name.replaceAll(RegExp(r'[^a-zA-Z0-9._-]'), '_');
-    return cleaned.isEmpty ? 'document.pdf' : cleaned;
+  String _sanitizeSegment(String value, {required String fallback}) {
+    var cleaned = value.trim().replaceAll(RegExp(r'[^a-zA-Z0-9._-]'), '_');
+    cleaned = cleaned.replaceAll(RegExp(r'^\.+'), '');
+    if (cleaned.length > 96) {
+      cleaned = cleaned.substring(0, 96);
+    }
+    if (cleaned.isEmpty || cleaned == '.' || cleaned == '..') {
+      return fallback;
+    }
+    return cleaned;
+  }
+
+  String _sanitizeFileName(String name) =>
+      _sanitizeSegment(name, fallback: 'document.pdf');
+
+  File _resolveSafeFile(
+    Directory root, {
+    required String examId,
+    required String documentId,
+    required String fileName,
+  }) {
+    final safeExam = _sanitizeSegment(examId, fallback: 'exam');
+    final safeDoc = _sanitizeSegment(documentId, fallback: 'doc');
+    final safeName = _sanitizeFileName(fileName);
+    final examDir = Directory(p.join(root.path, safeExam));
+    final destFile = File(p.join(examDir.path, '${safeDoc}_$safeName'));
+    final normRoot = p.normalize(root.absolute.path);
+    final normDest = p.normalize(destFile.absolute.path);
+    if (!p.isWithin(normRoot, normDest)) {
+      throw const FileSystemException('Unsafe file path outside app storage');
+    }
+    return destFile;
   }
 
   /// Copies a user-selected local file into PhaseCue's private offline directory.
@@ -76,12 +107,14 @@ class FileStorageService {
         );
       }
       final root = await _rootDir();
-      final examDir = Directory(p.join(root.path, examId));
-      await examDir.create(recursive: true);
-
       final origName = p.basename(sourcePath);
-      final destName = '${documentId}_${_sanitizeFileName(origName)}';
-      final destFile = File(p.join(examDir.path, destName));
+      final destFile = _resolveSafeFile(
+        root,
+        examId: examId,
+        documentId: documentId,
+        fileName: origName,
+      );
+      await destFile.parent.create(recursive: true);
       await src.copy(destFile.path);
       final stat = await destFile.stat();
 
@@ -109,11 +142,13 @@ class FileStorageService {
   }) async {
     try {
       final root = await _rootDir();
-      final examDir = Directory(p.join(root.path, examId));
-      await examDir.create(recursive: true);
-
-      final destName = '${documentId}_${_sanitizeFileName(fileName)}';
-      final destFile = File(p.join(examDir.path, destName));
+      final destFile = _resolveSafeFile(
+        root,
+        examId: examId,
+        documentId: documentId,
+        fileName: fileName,
+      );
+      await destFile.parent.create(recursive: true);
       await destFile.writeAsBytes(bytes, flush: true);
 
       return SavedLocalFileResult(
@@ -150,7 +185,7 @@ class FileStorageService {
     try {
       final downloadUrl =
           UrlValidator.resolveDownloadCandidateUrl(validation.normalizedUrl);
-      final response = await http
+      final response = await _httpClient
           .get(Uri.parse(downloadUrl))
           .timeout(const Duration(seconds: 25));
 
@@ -178,6 +213,19 @@ class FileStorageService {
         );
       }
 
+      if (response.bodyBytes.isEmpty) {
+        return const SavedLocalFileResult(
+          success: false,
+          errorMessage: 'Downloaded file is empty.',
+        );
+      }
+      if (response.bodyBytes.length > 50 * 1024 * 1024) {
+        return const SavedLocalFileResult(
+          success: false,
+          errorMessage: 'File exceeds 50 MB offline download limit.',
+        );
+      }
+
       final ext = _inferExtension(contentType, validation.normalizedUrl);
       final fileName = _sanitizeFileName('$title$ext');
       final saved = await saveBytesLocally(
@@ -197,14 +245,31 @@ class FileStorageService {
 
   Future<bool> fileExists(String? path) async {
     if (path == null || path.isEmpty) return false;
-    return File(path).exists();
+    try {
+      return await File(path).exists();
+    } catch (_) {
+      return false;
+    }
   }
 
   Future<void> deleteLocalFile(String? path) async {
     if (path == null || path.isEmpty) return;
-    final f = File(path);
-    if (await f.exists()) {
-      await f.delete();
+    try {
+      final f = File(path);
+      if (await f.exists()) {
+        await f.delete();
+      }
+      final parent = f.parent;
+      final root = await _rootDir();
+      if (p.isWithin(p.normalize(root.absolute.path),
+              p.normalize(parent.absolute.path)) &&
+          await parent.exists()) {
+        if (await parent.list().isEmpty) {
+          await parent.delete();
+        }
+      }
+    } catch (_) {
+      // Locked or already removed files must never abort DB cleanup.
     }
   }
 

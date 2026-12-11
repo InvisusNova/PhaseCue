@@ -26,13 +26,17 @@ class CountdownBreakdown {
   final bool isToday;
   final bool isPast;
 
+  bool get hasElapsed => totalDuration <= Duration.zero;
+
   static CountdownBreakdown compute(DateTime target, {DateTime? now}) {
-    final current = now ?? DateTime.now();
+    final rawNow = now ?? DateTime.now();
+    final current = rawNow.isUtc ? rawNow.toLocal() : rawNow;
     final localTarget = target.isUtc ? target.toLocal() : target;
 
-    final todayDate = DateTime(current.year, current.month, current.day);
-    final targetDayOnly = DateTime(localTarget.year, localTarget.month, localTarget.day);
-    final calendarDays = targetDayOnly.difference(todayDate).inDays;
+    final todayUtc = DateTime.utc(current.year, current.month, current.day);
+    final targetUtc =
+        DateTime.utc(localTarget.year, localTarget.month, localTarget.day);
+    final calendarDays = targetUtc.difference(todayUtc).inDays;
 
     final diff = localTarget.difference(current);
     final isPast = diff.isNegative && calendarDays < 0;
@@ -44,28 +48,30 @@ class CountdownBreakdown {
     final minutes = effectiveDiff.inMinutes % 60;
     final seconds = effectiveDiff.inSeconds % 60;
 
-    // Calendar months + remaining days calculation
+    // Calendar months + remaining days anchored on original day of month.
     int months = 0;
     int daysAfterMonths = 0;
     if (!isPast && calendarDays > 0) {
-      var cursor = todayDate;
+      var cursorUtc = todayUtc;
+      final baseMonthIndex = current.year * 12 + (current.month - 1);
       while (true) {
-        final nextMonthYear = cursor.month == 12 ? cursor.year + 1 : cursor.year;
-        final nextMonth = cursor.month == 12 ? 1 : cursor.month + 1;
-        final lastDayOfNextMonth = DateTime(nextMonthYear, nextMonth + 1, 0).day;
-        final nextCursor = DateTime(
-          nextMonthYear,
+        final nextMonthIndex = baseMonthIndex + months + 1;
+        final nextYear = nextMonthIndex ~/ 12;
+        final nextMonth = (nextMonthIndex % 12) + 1;
+        final lastDayOfNextMonth = DateTime.utc(nextYear, nextMonth + 1, 0).day;
+        final nextCursorUtc = DateTime.utc(
+          nextYear,
           nextMonth,
-          cursor.day > lastDayOfNextMonth ? lastDayOfNextMonth : cursor.day,
+          current.day > lastDayOfNextMonth ? lastDayOfNextMonth : current.day,
         );
-        if (!nextCursor.isAfter(targetDayOnly)) {
+        if (!nextCursorUtc.isAfter(targetUtc)) {
           months++;
-          cursor = nextCursor;
+          cursorUtc = nextCursorUtc;
         } else {
           break;
         }
       }
-      daysAfterMonths = targetDayOnly.difference(cursor).inDays;
+      daysAfterMonths = targetUtc.difference(cursorUtc).inDays;
     }
 
     return CountdownBreakdown(

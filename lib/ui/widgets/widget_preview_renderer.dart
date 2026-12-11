@@ -35,7 +35,14 @@ class WidgetPreviewRenderer extends StatelessWidget {
     final bool dark = config.themeMode == 'dark' ||
         (config.themeMode == 'auto' &&
             Theme.of(context).brightness == Brightness.dark);
-    final accent = AppColors.fromHex(config.accentColorHex);
+    final rawAccent = AppColors.fromHex(config.accentColorHex);
+    final accent = dark
+        ? rawAccent
+        : Color.lerp(
+            rawAccent,
+            AppColors.lightTextPrimary,
+            rawAccent.computeLuminance() > 0.35 ? 0.56 : 0.35,
+          )!;
     final bg = dark ? const Color(0xFF101936) : const Color(0xFFFFFFFF);
     final fg = dark ? AppColors.white : AppColors.lightTextPrimary;
     final sub = dark ? AppColors.mutedGrey : AppColors.lightTextSecondary;
@@ -44,12 +51,16 @@ class WidgetPreviewRenderer extends StatelessWidget {
         ? 220.0
         : (config.size == 'medium' ? 340.0 : 440.0);
 
+    final activeExams =
+        allExams.where((e) => !e.isArchived).toList(growable: false);
     final selectedExams = config.examIds.isNotEmpty
-        ? allExams.where((e) => config.examIds.contains(e.id)).toList()
+        ? activeExams.where((e) => config.examIds.contains(e.id)).toList()
         : top5Exams;
     final primaryExam = selectedExams.isNotEmpty
         ? selectedExams.first
-        : (allExams.isNotEmpty ? allExams.first : null);
+        : (top5Exams.isNotEmpty
+            ? top5Exams.first
+            : (activeExams.isNotEmpty ? activeExams.first : null));
 
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -88,9 +99,11 @@ class WidgetPreviewRenderer extends StatelessWidget {
             ),
             child: _buildBody(
               context: context,
+              dark: dark,
               fg: fg,
               sub: sub,
               accent: accent,
+              activeExams: activeExams,
               selectedExams: selectedExams,
               primaryExam: primaryExam,
             ),
@@ -102,9 +115,11 @@ class WidgetPreviewRenderer extends StatelessWidget {
 
   Widget _buildBody({
     required BuildContext context,
+    required bool dark,
     required Color fg,
     required Color sub,
     required Color accent,
+    required List<Exam> activeExams,
     required List<Exam> selectedExams,
     required Exam? primaryExam,
   }) {
@@ -141,9 +156,12 @@ class WidgetPreviewRenderer extends StatelessWidget {
                         format: config.countdownFormat,
                       )
                     : l10n.tr('dateNotSet');
-                return InkWell(
-                  onTap: onTapExam != null ? () => onTapExam!(e) : null,
-                  child: Padding(
+                return Material(
+                  color: Colors.transparent,
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(10),
+                    onTap: onTapExam != null ? () => onTapExam!(e) : null,
+                    child: Padding(
                     padding: const EdgeInsets.symmetric(vertical: 4),
                     child: Row(
                       children: [
@@ -211,13 +229,18 @@ class WidgetPreviewRenderer extends StatelessWidget {
                                 ),
                               if (config.showStatus &&
                                   config.layoutStyle != 'minimal')
-                                StatusBadge.examStatus(e.status, l10n,
-                                    compact: true),
+                                StatusBadge.examStatus(
+                                  e.status,
+                                  l10n,
+                                  compact: true,
+                                  forceDark: dark,
+                                ),
                             ],
                           ),
                         ),
                       ],
                     ),
+                  ),
                   ),
                 );
               }),
@@ -226,7 +249,9 @@ class WidgetPreviewRenderer extends StatelessWidget {
 
       case 'stageProgress':
         final stages = primaryExam != null
-            ? (stagesByExam[primaryExam.id] ?? const <ExamStage>[])
+            ? (List<ExamStage>.from(
+                stagesByExam[primaryExam.id] ?? const <ExamStage>[],
+              )..sort((a, b) => a.stageOrder.compareTo(b.stageOrder)))
             : const <ExamStage>[];
         final done = stages.where((s) => s.isCompleted).length;
         final pct = stages.isEmpty ? 0.0 : done / stages.length;
@@ -282,7 +307,11 @@ class WidgetPreviewRenderer extends StatelessWidget {
                               ? Icons.check_circle_rounded
                               : Icons.radio_button_unchecked_rounded,
                           size: 14,
-                          color: s.isCompleted ? AppColors.confirmed : sub,
+                          color: s.isCompleted
+                              ? (dark
+                                  ? AppColors.confirmed
+                                  : AppColors.lightConfirmedDark)
+                              : sub,
                         ),
                         const SizedBox(width: 6),
                         Expanded(
@@ -302,6 +331,13 @@ class WidgetPreviewRenderer extends StatelessWidget {
 
       case 'calendarWidget':
         final now = DateTime.now();
+        final monthExams = activeExams
+            .where((e) =>
+                e.examDate != null &&
+                e.examDate!.year == now.year &&
+                e.examDate!.month == now.month)
+            .toList()
+          ..sort((a, b) => a.examDate!.compareTo(b.examDate!));
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisSize: MainAxisSize.min,
@@ -313,43 +349,59 @@ class WidgetPreviewRenderer extends StatelessWidget {
               icon: Icons.calendar_month_rounded,
             ),
             const SizedBox(height: 10),
-            if (top5Exams.isEmpty)
+            if (monthExams.isEmpty)
               Text(l10n.tr('noEventsOnDay'),
                   style: TextStyle(fontSize: 12, color: sub))
             else
-              ...top5Exams.take(3).map((e) => Padding(
-                    padding: const EdgeInsets.only(bottom: 5),
-                    child: Row(
-                      children: [
-                        Container(
-                          width: 8,
-                          height: 8,
-                          decoration: BoxDecoration(
-                            color: accent,
-                            shape: BoxShape.circle,
-                          ),
+              ...monthExams.take(3).map((e) => Material(
+                    color: Colors.transparent,
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(8),
+                      onTap: onTapExam != null ? () => onTapExam!(e) : null,
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 4),
+                        child: Row(
+                          children: [
+                            Container(
+                              width: 8,
+                              height: 8,
+                              decoration: BoxDecoration(
+                                color: accent,
+                                shape: BoxShape.circle,
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                e.name,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(fontSize: 12, color: fg),
+                              ),
+                            ),
+                            if (config.showDates) ...[
+                              const SizedBox(width: 8),
+                              Text(
+                                DateFormatter.formatDate(e.examDate, l10n),
+                                style: TextStyle(fontSize: 11, color: sub),
+                              ),
+                            ],
+                          ],
                         ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            e.name,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(fontSize: 12, color: fg),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Text(
-                          DateFormatter.formatDate(e.examDate, l10n),
-                          style: TextStyle(fontSize: 11, color: sub),
-                        ),
-                      ],
+                      ),
                     ),
                   )),
           ],
         );
 
       case 'examStatusSummary':
+        final upcomingTotal = activeExams
+            .where((e) =>
+                e.status == 'upcoming' ||
+                e.status == 'confirmed' ||
+                e.status == 'tentative' ||
+                e.status == 'dateAwaited')
+            .length;
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisSize: MainAxisSize.min,
@@ -365,21 +417,21 @@ class WidgetPreviewRenderer extends StatelessWidget {
               spacing: 10,
               runSpacing: 8,
               children: [
-                _MiniStat('${allExams.length}', l10n.tr('totalExams'), fg, sub),
+                _MiniStat('${activeExams.length}', l10n.tr('totalExams'), fg, sub),
                 _MiniStat(
-                    '${allExams.where((e) => e.status == 'upcoming' || e.status == 'confirmed').length}',
+                    '$upcomingTotal',
                     l10n.tr('upcomingExams'),
-                    AppColors.confirmed,
+                    dark ? AppColors.confirmed : AppColors.lightConfirmedDark,
                     sub),
                 _MiniStat(
-                    '${allExams.where((e) => e.status == 'ongoing').length}',
+                    '${activeExams.where((e) => e.status == 'ongoing').length}',
                     l10n.tr('ongoingExams'),
-                    AppColors.ongoing,
+                    dark ? AppColors.ongoing : AppColors.lightOngoingDark,
                     sub),
                 _MiniStat(
-                    '${allExams.where((e) => e.status == 'completed').length}',
+                    '${activeExams.where((e) => e.status == 'completed').length}',
                     l10n.tr('completedExams'),
-                    AppColors.lavender,
+                    dark ? AppColors.lavender : AppColors.royalPurple,
                     sub),
               ],
             ),
@@ -411,13 +463,16 @@ class WidgetPreviewRenderer extends StatelessWidget {
             ? '--'
             : (c.isToday
                 ? l10n.tr('today')
-                : '${c.calendarDaysRemaining}');
+                : (c.isPast ? l10n.tr('past') : '${c.calendarDaysRemaining}'));
 
-        return InkWell(
-          onTap: (primaryExam != null && onTapExam != null)
-              ? () => onTapExam!(primaryExam)
-              : null,
-          child: Column(
+        return Material(
+          color: Colors.transparent,
+          child: InkWell(
+            borderRadius: BorderRadius.circular(14),
+            onTap: (primaryExam != null && onTapExam != null)
+                ? () => onTapExam!(primaryExam)
+                : null,
+            child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -441,6 +496,7 @@ class WidgetPreviewRenderer extends StatelessWidget {
                       primaryExam.status,
                       l10n,
                       compact: true,
+                      forceDark: dark,
                     ),
                   ],
                 ],
@@ -462,7 +518,9 @@ class WidgetPreviewRenderer extends StatelessWidget {
                     ),
                     if (c != null && !c.isToday && !c.isPast)
                       Text(
-                        l10n.tr('daysLeft'),
+                        c.calendarDaysRemaining == 1
+                            ? l10n.tr('dayLeft')
+                            : l10n.tr('daysLeft'),
                         style: TextStyle(
                             fontSize: 12.5,
                             fontWeight: FontWeight.w600,
@@ -473,11 +531,11 @@ class WidgetPreviewRenderer extends StatelessWidget {
               if (config.layoutStyle == 'detailed' && c != null && !c.isPast) ...[
                 const SizedBox(height: 6),
                 Text(
-                  '${c.days}d : ${c.hours.toString().padLeft(2, '0')}h : ${c.minutes.toString().padLeft(2, '0')}m',
+                  '${c.days}${l10n.tr('shortDay')} : ${c.hours.toString().padLeft(2, '0')}${l10n.tr('shortHour')} : ${c.minutes.toString().padLeft(2, '0')}${l10n.tr('shortMinute')}',
                   style: TextStyle(
                       fontSize: 12,
                       fontWeight: FontWeight.w700,
-                      color: AppColors.gold),
+                      color: dark ? AppColors.gold : AppColors.warmGoldDark),
                 ),
               ],
               if (config.showDates) ...[
@@ -488,6 +546,7 @@ class WidgetPreviewRenderer extends StatelessWidget {
                 ),
               ],
             ],
+          ),
           ),
         );
     }

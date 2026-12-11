@@ -58,7 +58,7 @@ class EmptyExamsStateCard extends StatelessWidget {
             child: Icon(
               Icons.event_available_rounded,
               size: small ? 30 : 36,
-              color: AppColors.lavender,
+              color: context.pcAccentText,
             ),
           ),
           const SizedBox(height: 14),
@@ -145,7 +145,7 @@ class _MiniEmptyAction extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       ),
-      icon: Icon(icon, size: 16, color: AppColors.lavender),
+      icon: Icon(icon, size: 16, color: context.pcAccentText),
       label: Text(label, style: const TextStyle(fontSize: 12.5)),
     );
   }

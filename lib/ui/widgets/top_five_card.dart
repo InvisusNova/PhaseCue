@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../../core/l10n/app_localizations.dart';
@@ -10,7 +12,7 @@ import 'status_badge.dart';
 
 /// Signature PhaseCue card displaying the 5 nearest upcoming eligible examinations
 /// in strict serial-wise order (01 to 05), adapting smoothly from 320px phones to 4K desktops.
-class TopFiveUpcomingCard extends StatelessWidget {
+class TopFiveUpcomingCard extends StatefulWidget {
   const TopFiveUpcomingCard({
     super.key,
     required this.exams,
@@ -29,7 +31,70 @@ class TopFiveUpcomingCard extends StatelessWidget {
   final bool compact;
 
   @override
+  State<TopFiveUpcomingCard> createState() => _TopFiveUpcomingCardState();
+}
+
+class _TopFiveUpcomingCardState extends State<TopFiveUpcomingCard> {
+  Timer? _timer;
+  late DateTime _now;
+
+  @override
+  void initState() {
+    super.initState();
+    _now = DateTime.now();
+    _syncTimer();
+  }
+
+  @override
+  void didUpdateWidget(covariant TopFiveUpcomingCard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.countdownFormat != widget.countdownFormat ||
+        oldWidget.exams != widget.exams) {
+      _now = DateTime.now();
+      _syncTimer();
+    }
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  Duration? _tickInterval() {
+    switch (widget.countdownFormat) {
+      case 'daysHoursMinutesSeconds':
+        return const Duration(seconds: 1);
+      case 'daysHoursMinutes':
+      case 'daysHours':
+        return const Duration(seconds: 30);
+      default:
+        return null;
+    }
+  }
+
+  void _syncTimer() {
+    _timer?.cancel();
+    _timer = null;
+    final interval = _tickInterval();
+    if (interval == null) return;
+    final visible = widget.exams.take(5);
+    final hasActiveCountdown = visible.any((e) =>
+        e.examDate != null &&
+        !CountdownBreakdown.compute(e.examDate!, now: _now).hasElapsed);
+    if (!hasActiveCountdown) return;
+    _timer = Timer.periodic(interval, (_) {
+      if (!mounted) return;
+      final now = DateTime.now();
+      setState(() => _now = now);
+    });
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final l10n = widget.l10n;
+    final compact = widget.compact;
+    final visibleExams = widget.exams.take(5).toList(growable: false);
     final isDark = context.isDark;
 
     return LayoutBuilder(
@@ -67,7 +132,7 @@ class TopFiveUpcomingCard extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               InkWell(
-                onTap: onViewAll,
+                onTap: widget.onViewAll,
                 borderRadius: BorderRadius.circular(12),
                 child: Row(
                   children: [
@@ -112,16 +177,16 @@ class TopFiveUpcomingCard extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(width: 6),
-                    const Icon(
+                    Icon(
                       Icons.arrow_forward_ios_rounded,
                       size: 15,
-                      color: AppColors.lavender,
+                      color: context.pcAccentText,
                     ),
                   ],
                 ),
               ),
               const SizedBox(height: 14),
-              if (exams.isEmpty)
+              if (visibleExams.isEmpty)
                 Container(
                   width: double.infinity,
                   padding:
@@ -139,26 +204,32 @@ class TopFiveUpcomingCard extends StatelessWidget {
                 )
               else
                 Column(
-                  children: exams.asMap().entries.map((entry) {
+                  children: visibleExams.asMap().entries.map((entry) {
                     final idx = entry.key + 1;
                     final exam = entry.value;
                     final serial = idx.toString().padLeft(2, '0');
-                    final breakdown = CountdownBreakdown.compute(exam.examDate!);
+                    final breakdown = exam.examDate == null
+                        ? null
+                        : CountdownBreakdown.compute(exam.examDate!, now: _now);
                     final daysText = DateFormatter.formatCompactCountdown(
                       exam.examDate,
                       l10n,
-                      format: countdownFormat,
+                      format: widget.countdownFormat,
+                      now: _now,
                     );
+                    final isUrgent = breakdown != null &&
+                        !breakdown.isPast &&
+                        breakdown.calendarDaysRemaining <= 7;
 
                     return Padding(
-                      padding:
-                          EdgeInsets.only(bottom: idx < exams.length ? 9 : 0),
+                      padding: EdgeInsets.only(
+                          bottom: idx < visibleExams.length ? 9 : 0),
                       child: Material(
                         color: context.pcCard
                             .withValues(alpha: isDark ? 0.85 : 0.7),
                         borderRadius: BorderRadius.circular(14),
                         child: InkWell(
-                          onTap: () => onTapExam(exam),
+                          onTap: () => widget.onTapExam(exam),
                           borderRadius: BorderRadius.circular(14),
                           child: Container(
                             padding: EdgeInsets.symmetric(
@@ -253,9 +324,7 @@ class TopFiveUpcomingCard extends StatelessWidget {
                                           style: TextStyle(
                                             fontSize: narrow ? 11.5 : 12.5,
                                             fontWeight: FontWeight.w800,
-                                            color: breakdown
-                                                        .calendarDaysRemaining <=
-                                                    7
+                                            color: isUrgent
                                                 ? context.pcGoldText
                                                 : context.pcAccentText,
                                           ),
@@ -286,7 +355,7 @@ class TopFiveUpcomingCard extends StatelessWidget {
               SizedBox(
                 width: double.infinity,
                 child: OutlinedButton.icon(
-                  onPressed: onViewAll,
+                  onPressed: widget.onViewAll,
                   style: OutlinedButton.styleFrom(
                     foregroundColor:
                         isDark ? AppColors.white : AppColors.royalPurple,

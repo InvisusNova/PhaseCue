@@ -1,6 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">PhaseCue</string>
+    <string name="widget_top5_label">PhaseCue Top 5 Upcoming Exams</string>
+    <string name="widget_countdown_label">PhaseCue Exam Countdown</string>
+    <string name="widget_calendar_label">PhaseCue Calendar Summary</string>
+    <string name="widget_progress_label">PhaseCue Stage Progress</string>
     <string name="widget_top5_desc">Top 5 Upcoming Exams (Auto-sorted)</string>
     <string name="widget_countdown_desc">Next Exam Live Countdown</string>
     <string name="widget_calendar_desc">Exam Calendar &amp; Status Summary</string>
