@@ -86,7 +86,6 @@ flutter:
     - assets/branding/phasecue_icon.svg
     - assets/branding/phasecue_logo.png
     - assets/branding/phasecue_icon.png
-    - assets/l10n/
 
   fonts:
     - family: PlusJakartaSans
