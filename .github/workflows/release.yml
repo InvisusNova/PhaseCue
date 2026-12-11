@@ -81,6 +81,39 @@ jobs:
           distribution: temurin
           java-version: '17'
 
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Configure Google Maven Central Mirror
+        shell: bash
+        run: |
+          mkdir -p "$HOME/.gradle/init.d"
+          cat > "$HOME/.gradle/init.d/maven-mirror.gradle" <<'EOF'
+          import java.net.URI
+          import org.gradle.api.artifacts.repositories.MavenArtifactRepository
+
+          def mirrorUri = URI.create("https://maven-central.storage-download.googleapis.com/maven2")
+
+          def rewriteRepos = { repos ->
+              repos.withType(MavenArtifactRepository).configureEach { repo ->
+                  def u = repo.url?.toString()
+                  if (u != null && (u.startsWith("https://repo.maven.apache.org/maven2") || u.startsWith("https://repo1.maven.org/maven2"))) {
+                      repo.url = mirrorUri
+                  }
+              }
+          }
+
+          gradle.beforeSettings { settings ->
+              rewriteRepos(settings.pluginManagement.repositories)
+              rewriteRepos(settings.dependencyResolutionManagement.repositories)
+          }
+
+          gradle.allprojects { proj ->
+              rewriteRepos(proj.buildscript.repositories)
+              rewriteRepos(proj.repositories)
+          }
+          EOF
+
       - name: Setup Flutter
         uses: subosito/flutter-action@v2
         with:
@@ -120,9 +153,22 @@ jobs:
         run: flutter pub get
 
       - name: Build Android APK & App Bundle
+        shell: bash
         run: |
-          flutter build apk --release
-          flutter build appbundle --release
+          retry_build() {
+            for attempt in 1 2; do
+              if "$@"; then
+                return 0
+              fi
+              if [ "$attempt" -lt 2 ]; then
+                echo "Build attempt $attempt failed; retrying in 15s..."
+                sleep 15
+              fi
+            done
+            return 1
+          }
+          retry_build flutter build apk --release
+          retry_build flutter build appbundle --release
 
       - name: Stage Android artifacts
         run: |
@@ -148,6 +194,18 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+
+      - name: Ensure unzip is available for Flutter action
+        shell: pwsh
+        run: |
+          if (-not (Get-Command unzip -ErrorAction SilentlyContinue)) {
+            choco install unzip -y --no-progress
+          }
+          $unzipCmd = Get-Command unzip -ErrorAction SilentlyContinue
+          if (-not $unzipCmd) {
+            throw "unzip command was not found after installation."
+          }
+          (Split-Path $unzipCmd.Source -Parent) | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
 
       - name: Setup Flutter
         uses: subosito/flutter-action@v2
