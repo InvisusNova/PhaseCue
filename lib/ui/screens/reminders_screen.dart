@@ -132,126 +132,129 @@ class _RemindersScreenState extends State<RemindersScreen>
       );
     }
 
-    return Column(
-      children: [
-        Padding(
-          padding: EdgeInsets.fromLTRB(pad, 12, pad, 8),
-          child: ResponsiveCenterBox(
-            maxWidth: 1200,
-            child: Container(
-              padding: const EdgeInsets.all(14),
-              decoration: BoxDecoration(
-                color: context.pcSurface,
-                borderRadius: BorderRadius.circular(18),
-                border: Border.all(color: context.pcBorder),
+    final headerBanner = Padding(
+      padding: EdgeInsets.fromLTRB(pad, 12, pad, 8),
+      child: ResponsiveCenterBox(
+        maxWidth: 1200,
+        child: Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: context.pcSurface,
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(color: context.pcBorder),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                l10n.tr('notificationPermissionInfo'),
+                style: Theme.of(context).textTheme.bodySmall,
               ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    l10n.tr('notificationPermissionInfo'),
-                    style: Theme.of(context).textTheme.bodySmall,
-                  ),
-                  if (store.isLinuxNotificationLimited) ...[
-                    const SizedBox(height: 8),
-                    Container(
-                      width: double.infinity,
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 10, vertical: 8),
-                      decoration: BoxDecoration(
-                        color: AppColors.gold.withValues(alpha: 0.14),
-                        borderRadius: BorderRadius.circular(10),
-                        border: Border.all(
-                          color: context.pcGoldText.withValues(alpha: 0.35),
-                        ),
-                      ),
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Icon(
-                            Icons.info_outline_rounded,
-                            size: 16,
-                            color: context.pcGoldText,
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Text(
-                              l10n.tr('linuxSchedulingNotice'),
-                              style: Theme.of(context)
-                                  .textTheme
-                                  .bodySmall
-                                  ?.copyWith(color: context.pcGoldText),
-                            ),
-                          ),
-                        ],
-                      ),
+              if (store.isLinuxNotificationLimited) ...[
+                const SizedBox(height: 8),
+                Container(
+                  width: double.infinity,
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                  decoration: BoxDecoration(
+                    color: AppColors.gold.withValues(alpha: 0.14),
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(
+                      color: context.pcGoldText.withValues(alpha: 0.35),
                     ),
-                  ],
-                  const SizedBox(height: 10),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
+                  ),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      FilledButton.icon(
-                        onPressed: store.exams.isEmpty
-                            ? null
-                            : () => _openReminderDialog(context, store, l10n),
-                        icon: const Icon(Icons.add_alert_rounded, size: 18),
-                        label: Text(l10n.tr('addReminder')),
+                      Icon(
+                        Icons.info_outline_rounded,
+                        size: 16,
+                        color: context.pcGoldText,
                       ),
-                      OutlinedButton.icon(
-                        onPressed: () async {
-                          final granted = await store.notificationService
-                              .requestPermissions();
-                          if (context.mounted) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(
-                                content: Text(l10n.tr(granted
-                                    ? 'enableNotifications'
-                                    : 'permissionDenied')),
-                              ),
-                            );
-                          }
-                        },
-                        icon: const Icon(Icons.notifications_active_outlined,
-                            size: 18),
-                        label: Text(l10n.tr('enableNotifications')),
-                      ),
-                      OutlinedButton.icon(
-                        onPressed: () => store.sendTestNotification(),
-                        icon: const Icon(Icons.send_rounded, size: 18),
-                        label: Text(l10n.tr('testNotification')),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          l10n.tr('linuxSchedulingNotice'),
+                          style: Theme.of(context)
+                              .textTheme
+                              .bodySmall
+                              ?.copyWith(color: context.pcGoldText),
+                        ),
                       ),
                     ],
                   ),
+                ),
+              ],
+              const SizedBox(height: 10),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  FilledButton.icon(
+                    onPressed: store.exams.isEmpty
+                        ? null
+                        : () => _openReminderDialog(context, store, l10n),
+                    icon: const Icon(Icons.add_alert_rounded, size: 18),
+                    label: Text(l10n.tr('addReminder')),
+                  ),
+                  OutlinedButton.icon(
+                    onPressed: () async {
+                      final granted =
+                          await store.notificationService.requestPermissions();
+                      if (context.mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text(l10n.tr(granted
+                                ? 'enableNotifications'
+                                : 'permissionDenied')),
+                          ),
+                        );
+                      }
+                    },
+                    icon: const Icon(Icons.notifications_active_outlined,
+                        size: 18),
+                    label: Text(l10n.tr('enableNotifications')),
+                  ),
+                  OutlinedButton.icon(
+                    onPressed: () => store.sendTestNotification(),
+                    icon: const Icon(Icons.send_rounded, size: 18),
+                    label: Text(l10n.tr('testNotification')),
+                  ),
                 ],
               ),
-            ),
+            ],
           ),
         ),
-        ResponsiveCenterBox(
-          maxWidth: 1200,
-          child: Builder(builder: (ctx) {
-            final compactTabs = MediaQuery.sizeOf(ctx).width < 520;
-            return TabBar(
-              controller: _tabCtrl,
-              isScrollable: compactTabs,
-              tabAlignment:
-                  compactTabs ? TabAlignment.start : TabAlignment.fill,
-              indicatorColor: context.pcPrimary,
-              tabs: [
-                Tab(text: '${l10n.tr('activeReminders')} (${reminders.length})'),
-                Tab(
-                    text:
-                        '${l10n.tr('notificationHistory')} (${history.length})'),
-              ],
-            );
-          }),
-        ),
-        Expanded(
-          child: TabBarView(
-            controller: _tabCtrl,
-            children: [
+      ),
+    );
+
+    final tabsHeader = ResponsiveCenterBox(
+      maxWidth: 1200,
+      child: Builder(builder: (ctx) {
+        final compactTabs = MediaQuery.sizeOf(ctx).width < 520;
+        return TabBar(
+          controller: _tabCtrl,
+          isScrollable: compactTabs,
+          tabAlignment: compactTabs ? TabAlignment.start : TabAlignment.fill,
+          indicatorColor: context.pcPrimary,
+          tabs: [
+            Tab(text: '${l10n.tr('activeReminders')} (${reminders.length})'),
+            Tab(
+                text:
+                    '${l10n.tr('notificationHistory')} (${history.length})'),
+          ],
+        );
+      }),
+    );
+
+    return NestedScrollView(
+      headerSliverBuilder: (context, _) => [
+        SliverToBoxAdapter(child: headerBanner),
+        SliverToBoxAdapter(child: tabsHeader),
+      ],
+      body: TabBarView(
+        controller: _tabCtrl,
+        children: [
               reminders.isEmpty
                   ? Center(child: Text(l10n.tr('noRemindersYet')))
                   : ListView(
@@ -308,9 +311,7 @@ class _RemindersScreenState extends State<RemindersScreen>
                       ],
                     ),
             ],
-          ),
-        ),
-      ],
+      ),
     );
   }
 
